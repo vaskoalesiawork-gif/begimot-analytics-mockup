@@ -110,7 +110,7 @@ function renderFilters() {
   $('#fMgr').onchange = e => { state.mgr = e.target.value; if (e.target.value !== 'all') state.selMgr = e.target.value; render(); };
   $('#fReset').onclick = () => { Object.assign(state, { period: '14', site: 'all', src: SOURCES.map(s => s.k), cab: 'all', mgr: 'all' }); render(); };
   $('#chips').innerHTML = SOURCES.map(s => `<button class="chip ${state.src.includes(s.k) ? 'on' : ''}" data-src="${s.k}">${logo(s)}${s.name}<i class="sw" style="background:${s.color}"></i></button>`).join('')
-    + `<span class="caveat" style="align-self:center;margin:0 0 0 6px">Google и TikTok из USD по курсу 3,1 · шаги квиза с 19.11 · расход TikTok и Facebook по API — после токенов</span>`;
+    + `<details class="info"><summary aria-label="Оговорки по данным">${icon('info', 15)}<span>о данных</span></summary><div class="pop">Google и TikTok — из USD по курсу 3,1 (допущение).<br>Шаги квиза собираются с 19.11.<br>Расход TikTok и Facebook по API — после токенов, пока вручную.<br>Все цифры в макете выдуманы.</div></details>`;
   document.querySelectorAll('#chips .chip').forEach(b => b.onclick = e => {
     const k = b.dataset.src;
     if (e.shiftKey || e.ctrlKey) state.src = [k];
@@ -210,6 +210,7 @@ function groupsOf(I) {
 }
 
 const PAGES = {};
+const ALERT_LBL = new Set((typeof ALERT_DAYS !== 'undefined' ? ALERT_DAYS : []).map(d => d.slice(8) + '.' + d.slice(5, 7)));
 
 PAGES.home = root => {
   const I = rangeIdx(), P = prevIdx();
@@ -271,9 +272,18 @@ PAGES.home = root => {
   let ds;
   if (state.mode === 'n') {
     ds = SOURCES.filter(s => state.src.includes(s.k)).map(s => ({
-      label: s.name, data: G.map(g => { const x = sum(cur, g.idx, { src: s.k }); return x == null ? null : Math.round(x); }),
+      label: s.name, data: G.map(g => { const x = sum(cur, g.idx, { src: s.k }); return x == null ? null : x < 20 ? +x.toFixed(1) : Math.round(x); }),
       backgroundColor: s.color, borderColor: '#fff', borderWidth: { top: 2 }, borderRadius: 3, borderSkipped: 'bottom', stack: 'a', maxBarThickness: 28,
     })).filter(d => d.data.some(x => x != null));
+    if (ds.length && P && P.length === I.length) {
+      const GP = groupsOf(P);
+      ds.push({ type: 'line', label: 'Прошлый период', stack: 'prev', data: G.map((g, gi) => { const pg = GP[gi]; if (!pg) return null; const x = state.src.reduce((a, k) => a + (sum(cur, pg.idx, { src: k }) || 0), 0); return x < 20 ? +x.toFixed(1) : Math.round(x); }),
+        borderColor: '#8a8a8a', backgroundColor: '#8a8a8a', borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, tension: .25, order: -1 });
+    }
+    if (ds.length && ['qual', 'sold'].includes(cur) && state.mgr === 'all') {
+      const pl = getPlan(), tot = MGRS.reduce((a, m) => a + (+(pl.mgr[m.id] || {})[cur] || 0), 0), perDay = tot / DEC_DAYS;
+      if (tot) ds.push({ type: 'line', label: 'План', stack: 'plan', data: G.map(g => +(perDay * g.idx.length).toFixed(1)), borderColor: '#191919', backgroundColor: '#191919', borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, stepped: 'middle', order: -2 });
+    }
   } else {
     ds = [{ type: 'line', label: 'Конверсия, %', data: G.map(g => { const a = sum(cur, g.idx), b = sum(p, g.idx); return a != null && b ? +(a / b * 100).toFixed(1) : null; }), borderColor: '#1b64be', backgroundColor: '#1b64be', borderWidth: 2, tension: .3, pointRadius: 3, pointHoverRadius: 5 }];
   }
@@ -283,10 +293,10 @@ PAGES.home = root => {
     chart($('#ch'), { type: 'bar', data: { labels: G.map(g => g.k), datasets: ds }, options: {
       responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
       layout: { padding: { top: 28 } },
-      plugins: { chMarks: { list: state.grp === 'day' ? changeMarks() : [] }, legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, state.mode === 'p' ? 1 : 0)}${state.mode === 'p' ? ' %' : ''}`, footer: items => state.mode === 'n' && items.length > 1 ? 'Всего: ' + fmt(items.reduce((s, x) => s + (x.parsed.y || 0), 0)) : '' } } },
-      scales: { x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true } }, y: { stacked: state.mode === 'n', grid: { color: gridColor }, border: { display: false }, ticks: { callback: x => fmt(x) } } },
+      plugins: { chMarks: { list: state.grp === 'day' ? changeMarks() : [] }, legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, state.mode === 'p' || Math.abs(c.parsed.y) < 20 ? 1 : 0)}${state.mode === 'p' ? ' %' : ''}`, footer: items => { const b = items.filter(x => x.dataset.type !== 'line'); return state.mode === 'n' && b.length > 1 ? 'Всего: ' + fmt(b.reduce((s, x) => s + (x.parsed.y || 0), 0)) : ''; } } } },
+      scales: { x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, color: c => state.grp === 'day' && ALERT_LBL.has(G[c.index] && G[c.index].k) ? '#a32122' : '#666666', font: c => ({ weight: state.grp === 'day' && ALERT_LBL.has(G[c.index] && G[c.index].k) ? '700' : '400' }) } }, y: { stacked: state.mode === 'n', grid: { color: gridColor }, border: { display: false }, ticks: { callback: x => fmt(x) } } },
     } });
-    $('#leg').innerHTML = state.mode === 'n' ? ds.map(d => `<span><i style="background:${d.backgroundColor}"></i>${d.label}</span>`).join('') : `<span>Доля «${NAME[cur]}» от «${NAME[p]}»</span>`;
+    $('#leg').innerHTML = state.mode === 'n' ? ds.map(d => d.type === 'line' ? `<span><i class="ln${d.borderDash ? ' dash' : ''}" style="border-color:${d.borderColor}"></i>${d.label}</span>` : `<span><i style="background:${d.backgroundColor}"></i>${d.label}</span>`).join('') + (state.grp === 'day' ? '<span><b style="color:#a32122">дата красным</b> — день с тревогой</span>' : '') : `<span>Доля «${NAME[cur]}» от «${NAME[p]}»</span>`;
   }
   $('#chCav').innerHTML = (['qs', 'contacts'].includes(cur) ? 'Шаги квиза собираются с 19.11 — раньше «нет данных», а не ноль. ' : (cur === 'cost' ? 'Google и TikTok — из USD по курсу 3,1 (допущение). ' : ''))
     + (state.grp === 'day' && changeMarks().length ? 'Пунктир — изменения из журнала (<a data-go="changes">раздел «Изменения»</a>).' : '');
@@ -356,7 +366,7 @@ PAGES.cabinets = root => {
   const tot = sumStats(all);
   root.insertAdjacentHTML('beforeend', `
     <h1>Кабинеты</h1><p class="sub">Расход и воронка по каждому кабинету, суммарно по площадкам и всего. Клик по кабинету раскрывает кампании.</p>
-    <div class="card"><div class="tbl-wrap"><table>
+    <div class="card"><div class="tbl-wrap"><table class="cabt">
       <thead><tr><th class="nosort">Кабинет</th><th>Расход, BYN</th><th>Клики</th><th>Визиты</th><th>Заявки на сайте</th><th>Лиды CRM</th><th>Чистые</th><th>Квалы</th><th>Продажи</th><th>Цена лида</th><th>Цена квала</th><th>Цена продажи</th><th>Выручка, BYN</th><th>Баланс</th></tr></thead>
       <tbody>${body || `<tr><td colspan="14"><div class="empty">Под выбранные фильтры не попал ни один кабинет. <button class="btn sm" data-reset>Сбросить фильтры</button></div></td></tr>`}${body ? `<tr class="total"><td>Всего</td>${statCells(tot)}<td></td></tr>` : ''}</tbody></table></div>
       <div class="caveat">Лиды, квалы и продажи — по Битриксу (канал по UTM), конверсии кабинетов — только сигнал. «Без меток» — лиды без UTM, расхода нет. Баланс Яндекс Директа не виден: кабинеты — субклиенты агентства.</div>
@@ -397,7 +407,7 @@ PAGES.managers = root => {
   const sel = MGR[state.selMgr] ? state.selMgr : 'm1';
   root.insertAdjacentHTML('beforeend', `
     <h1>Менеджеры</h1><p class="sub">Цветом — отклонение от регламента (Настройки). Видят только владелец и РОП. Клик по строке — карточка менеджера.</p>
-    <div class="card"><div class="tbl-wrap"><table><thead><tr>
+    <div class="card"><div class="tbl-wrap"><table class="mgrt"><thead><tr>
       <th class="nosort">Менеджер</th><th>Лидов</th><th>в день</th><th>Звонков</th><th>Минут разговора</th><th>Первый звонок, медиана</th><th>≤ ${R.firstCall} мин</th><th>Дозвон</th><th>Попыток</th><th>НБТ после 1 попытки</th><th>Скрипт</th><th>Квалы</th><th>Продажи</th><th>Выручка, BYN</th><th>План продаж</th>
     </tr></thead><tbody>${rows.map(r => `<tr class="click ${r.id === sel ? 'sel' : ''}" data-m="${r.id}" tabindex="0" aria-selected="${r.id === sel}">
       <td><b>${r.name}</b></td><td>${fmt(r.leads)}</td><td>${fmt(r.perDay, 1)}</td><td>${fmt(r.calls)}</td><td>${fmt(r.talk)}</td>
@@ -405,7 +415,7 @@ PAGES.managers = root => {
       <td class="${cls(r.reach, R.reach, R.reach - 10)}">${fmt(r.reach)} %</td><td class="${cls(r.att, R.attempts, 1.5)}">${fmt(r.att, 1)}</td>
       <td class="${cls(r.nbt1, R.nbt1, R.nbt1 + 15, true)}">${r.nbt1} %</td><td class="${cls(r.script, R.script, R.script - 20)}">${fmt(r.script)} %</td>
       <td>${fmt(r.qual)}</td><td>${fmt(r.sold, 1)}</td><td>${fmt(r.revenue)}</td><td>${planCell(planFact('mgr', r.id).sold, plan.mgr[r.id]?.sold)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="caveat">Скорость, попытки и НБТ — по звонкам Битрикса; «Скрипт» — средний % выполнения 8 шагов по разбору звонков ИИ. План — декабрь.</div>
+      <div class="legend reg-leg"><span class="ok">● в норме</span><span class="mid">● на грани</span><span class="bad">● хуже регламента</span><span class="muted">пороги — в «Настройках»</span></div><div class="caveat">Скорость, попытки и НБТ — по звонкам Битрикса; «Скрипт» — средний % выполнения 8 шагов по разбору звонков ИИ. План — декабрь.</div>
     </div>
     <div id="mcard"></div>`);
   root.querySelectorAll('tr[data-m]').forEach(tr => tr.onclick = () => { state.selMgr = tr.dataset.m; render(); });
@@ -797,4 +807,4 @@ $('#agentToggle').insertAdjacentHTML('afterbegin', icon('terminal', 15));
 
 window.App = { icon, state, render, go, sum, rangeIdx, prevIdx, managerRows, cabStats, sumStats, getPlan, setPlan, planFact, planSummary, ALERTS, ADVICE, REG, setAgentOpen, logo, fmt, fmtPct, div, esc, DEC, DEC_DAYS, NAME };
 setAgentOpen(window.innerWidth > 900 && store.get('agentOpen', true));
-render();
+// первый render — в pages2.js после загрузки всех файлов
