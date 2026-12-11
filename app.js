@@ -583,5 +583,5 @@ $('#refresh').onclick = () => {
 };
 
 window.App = { state, render, go, sum, rangeIdx, prevIdx, managerRows, cabStats, sumStats, getPlan, setPlan, planFact, planSummary, ALERTS, ADVICE, REG, setAgentOpen, logo, fmt, fmtPct, div, esc, DEC, DEC_DAYS, NAME };
-setAgentOpen(store.get('agentOpen', true));
+setAgentOpen(window.innerWidth > 900 && store.get('agentOpen', true));
 render();
