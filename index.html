@@ -22,8 +22,8 @@
       <div class="filters" id="filters"></div>
       <div class="top-right">
         <span class="updated" id="updated">обновлено 11.12 09:05</span>
-        <button class="btn ghost" id="refresh" title="Собрать данные сейчас">Обновить</button>
-        <button class="btn primary" id="agentToggle">Агент <kbd>Ctrl K</kbd></button>
+        <button class="btn ghost" id="refresh" title="Собрать данные сейчас"><span>Обновить</span></button>
+        <button class="btn primary" id="agentToggle" aria-controls="agent">Агент <kbd>Ctrl K</kbd></button>
       </div>
     </header>
     <div class="chips-row" id="chips"></div>
@@ -38,14 +38,14 @@
           <option>Claude Code</option><option>Hermes Agent</option><option>Codex CLI</option><option>Своя команда…</option>
         </select>
       </div>
-      <button class="icon-btn" id="agentClose" title="Свернуть (Esc)">✕</button>
+      <button class="icon-btn" id="agentClose" title="Свернуть (Esc)" aria-label="Свернуть панель агента"></button>
     </div>
     <div class="agent-note">Только чтение. Правки в кабинетах — списком «было → стало», применяются после «Да».</div>
-    <div class="agent-log" id="agentLog"></div>
+    <div class="agent-log" id="agentLog" aria-live="polite"></div>
     <div class="agent-suggest" id="agentSuggest"></div>
     <form class="agent-input" id="agentForm">
-      <textarea id="agentText" rows="2" placeholder="Спросите: «кто из менеджеров хуже по скрипту?», «покажи TikTok за 7 дней», «план на декабрь: Менеджер 1 — 15 продаж»"></textarea>
-      <button class="btn primary" type="submit">↵</button>
+      <textarea id="agentText" rows="2" aria-label="Вопрос агенту" placeholder="Спросите: «кто из менеджеров хуже по скрипту?», «покажи TikTok за 7 дней», «план на декабрь: Менеджер 1 — 15 продаж»"></textarea>
+      <button class="btn primary send" type="submit" id="agentSend" aria-label="Отправить"></button>
     </form>
   </aside>
 </div>

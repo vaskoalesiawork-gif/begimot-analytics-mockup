@@ -11,6 +11,29 @@ const store = {
   set(k, v) { try { localStorage.setItem('bgm.' + k, JSON.stringify(v)); } catch {} },
 };
 
+/* Иконки: один набор, контур 1.75, 24×24 */
+const ICONS = {
+  home: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  cabinets: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  managers: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.3 3.4-5 6.5-5s5.7 1.7 6.5 5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 15.2c1.9.6 3.1 2.2 3.5 4.8"/>',
+  talks: '<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  messengers: '<path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.5 8.5 0 1 1 21 11.5z"/>',
+  plan: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  alerts: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
+  terminal: '<path d="m4 17 6-6-6-6M12 19h8"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  tup: '<path d="M12 5l8 12H4z" fill="currentColor" stroke="none"/>',
+  tdown: '<path d="M12 19 4 7h16z" fill="currentColor" stroke="none"/>',
+};
+const icon = (n, size = 16, cls = '') => `<svg class="i ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+
 function logo(item, lg) {
   const cls = lg ? ' lg' : '';
   if (item.logo) return `<span class="logo${cls}" style="--m:url(assets/logos/${item.logo}.svg);--c:${item.brand}" role="img" aria-label="${esc(item.name)}"></span>`;
@@ -65,12 +88,12 @@ function sum(key, idx, ex = {}) {
 
 /* ---------- Каркас ---------- */
 const NAV = [
-  ['home', 'Главная', '◧'], ['cabinets', 'Кабинеты', '▦'], ['managers', 'Менеджеры', '◔'], ['talks', 'Разговоры и скрипт', '✎'],
-  ['messengers', 'Мессенджеры и задачи', '✉'], ['plan', 'План / факт', '◎'], ['alerts', 'Тревоги', '△'], 'sep', ['settings', 'Настройки', '⚙'],
+  ['home', 'Главная'], ['cabinets', 'Кабинеты'], ['managers', 'Менеджеры'], ['talks', 'Разговоры и скрипт'],
+  ['messengers', 'Мессенджеры и задачи'], ['plan', 'План / факт'], ['alerts', 'Тревоги'], 'sep', ['settings', 'Настройки'],
 ];
 function renderNav() {
   $('#nav').innerHTML = NAV.map(n => n === 'sep' ? '<div class="sep"></div>' :
-    `<a href="#/${n[0]}" class="${state.page === n[0] ? 'on' : ''}"><span class="ic">${n[2]}</span>${n[1]}${n[0] === 'alerts' ? `<span class="badge">${ALERTS().filter(a => a.sev === 'crit').length}</span>` : ''}</a>`).join('');
+    `<a href="#/${n[0]}" class="${state.page === n[0] ? 'on' : ''}"${state.page === n[0] ? ' aria-current="page"' : ''}>${icon(n[0], 18)}${n[1]}${n[0] === 'alerts' ? `<span class="badge">${ALERTS().filter(a => a.sev === 'crit').length}</span>` : ''}</a>`).join('');
 }
 function renderFilters() {
   const opt = (arr, v) => arr.map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('');
@@ -174,6 +197,7 @@ PAGES.home = root => {
   const I = rangeIdx(), P = prevIdx();
   const al = ALERTS();
   root.insertAdjacentHTML('beforeend', `
+    <h1 class="sr-only">Главная</h1>
     <div class="strip">
       <div class="card"><div class="toolbar" style="margin:0 0 4px"><h2 style="margin:0">Что горит</h2><a class="small" style="color:var(--accent);cursor:pointer" data-go="alerts">все тревоги (${al.length}) →</a></div>${al.slice(0, 3).map(alertHTML).join('')}</div>
       <div class="card"><div class="toolbar" style="margin:0 0 4px"><h2 style="margin:0">Советы агента на сегодня</h2><a class="small" style="color:var(--accent);cursor:pointer" data-ask="почему так и что делать сегодня?">спросить →</a></div>
@@ -199,7 +223,7 @@ PAGES.home = root => {
   ];
   $('#kpis').innerHTML = F.map(([n, f, good]) => {
     const a = f(I), b = P ? f(P) : null; let d = '<div class="d muted">нет прошлого периода</div>';
-    if (a != null && b) { const ch = (a / b - 1) * 100, better = good ? ch >= 0 : ch <= 0, arrow = ch >= 0 ? '▲' : '▼';
+    if (a != null && b) { const ch = (a / b - 1) * 100, better = good ? ch >= 0 : ch <= 0, arrow = icon(ch >= 0 ? 'tup' : 'tdown', 10);
       d = Math.abs(ch) < 0.5 ? '<div class="d muted">≈ как в прошлом периоде</div>' : `<div class="d ${better ? 'up' : 'down'}">${arrow} ${ch > 0 ? '+' : ''}${fmt(ch)} % к прошлому</div>`; }
     else if (a == null) d = '<div class="d muted">не делится по менеджерам</div>';
     return `<div class="kpi"><div class="l">${n}</div><div class="v num">${fmt(a)}</div>${d}</div>`;
@@ -211,7 +235,7 @@ PAGES.home = root => {
     const hl = H[i], hr = H[i + 1];
     const rows = b.s.map(([k, n, p]) => {
       const v = sum(k, I), pv = p ? sum(p, I) : null; const c = div(v, pv);
-      return `<div class="frow${k === state.cur ? ' sel' : ''}" data-k="${k}"><div class="n">${n}</div><div class="v num">${fmt(v)}${c != null ? ` <span>${fmt(c * 100, c < .1 ? 1 : 0)} %</span>` : ''}</div></div>`;
+      return `<div class="frow${k === state.cur ? ' sel' : ''}" data-k="${k}" tabindex="0" role="button" aria-pressed="${k === state.cur}"><div class="n">${n}</div><div class="v num">${fmt(v)}${c != null ? ` <span>${fmt(c * 100, c < .1 ? 1 : 0)} %</span>` : ''}</div></div>`;
     }).join('');
     return `<div class="fstage"><svg viewBox="0 0 100 236" preserveAspectRatio="none"><polygon points="0,${(236 - hl) / 2} 100,${(236 - hr) / 2} 100,${(236 + hr) / 2} 0,${(236 + hl) / 2}" fill="${FILL[i]}"/></svg><div class="in"><div class="t">${i + 1}. ${b.n}</div>${rows}</div></div>`;
   }).join('');
@@ -257,7 +281,7 @@ PAGES.home = root => {
   rows.sort((a, b) => (b.v ?? -1) - (a.v ?? -1));
   const mx = Math.max(...rows.map(r => r.v || 0), 1), tot = rows.reduce((s, r) => s + (r.v || 0), 0);
   $('#cut').innerHTML = `<div class="small muted" style="margin-bottom:6px">Разрез «${NAME[cur]}»</div><div class="seg" id="sCut" style="margin-bottom:10px;flex-wrap:wrap">${CUTS.map(c => `<button class="${c === state.cut ? 'on' : ''}">${c}</button>`).join('')}</div>`
-    + rows.map((r, i) => `<div class="cutrow" data-i="${i}" title="${r.act ? 'Клик — фильтр на всю страницу' : ''}"><span class="nm">${r.ic}${esc(r.name)}</span><div class="bar"><i style="width:${(r.v || 0) / mx * 100}%;background:${r.color}"></i></div><span class="num" style="text-align:right">${fmt(r.v)}<span class="small muted">${r.v != null && tot ? ' ' + fmt(r.v / tot * 100) + '%' : ''}</span></span></div>`).join('')
+    + rows.map((r, i) => `<div class="cutrow" data-i="${i}" ${r.act ? 'tabindex="0" role="button"' : ''} title="${r.act ? 'Клик — фильтр на всю страницу' : ''}"><span class="nm">${r.ic}${esc(r.name)}</span><div class="bar"><i style="width:${(r.v || 0) / mx * 100}%;background:${r.color}"></i></div><span class="num" style="text-align:right">${fmt(r.v)}<span class="small muted">${r.v != null && tot ? ' ' + fmt(r.v / tot * 100) + '%' : ''}</span></span></div>`).join('')
     + (state.cut === 'Товар' || state.cut === 'Устройство' ? '<div class="caveat">Товар и устройство — по странице заявки и Метрике.</div>' : '')
     + (state.cut === 'Менеджер' && TRAFFIC_KEYS.has(cur) ? '<div class="caveat">Расход и трафик не делятся по менеджерам.</div>' : '');
   root.querySelectorAll('#sCut button').forEach(b => b.onclick = () => { state.cut = b.textContent; render(); });
@@ -274,7 +298,7 @@ PAGES.home = root => {
     ['plan', 'План / факт', `продажи: ${fmt(planSummary().pct)} % плана`, `прогноз на 31.12 — ${fmt(planSummary().fc)}`],
     ['talks', 'Голос клиента', '«дорого» 31 %', 'отработано 38 %'],
   ];
-  $('#tiles').innerHTML = T.map(([pg, l, v, s]) => `<div class="tile" data-go="${pg}"><div class="l">${l}</div><div class="v">${v}</div><div class="small muted">${s}</div></div>`).join('');
+  $('#tiles').innerHTML = T.map(([pg, l, v, s]) => `<div class="tile" data-go="${pg}" tabindex="0" role="link"><div class="l">${l}${icon('right', 14)}</div><div class="v">${v}</div><div class="small muted">${s}</div></div>`).join('');
   bindGo($('#tiles'));
 };
 
@@ -300,7 +324,7 @@ PAGES.cabinets = root => {
     body += `<tr class="group"><td><span class="namecell">${logo(s)}${s.name}</span></td>${statCells(sumStats(st))}<td></td></tr>`;
     cabs.forEach((c, i) => {
       const open = state.openCabs.includes(c.id);
-      body += `<tr class="click" data-cab="${c.id}"><td><span class="namecell"><span class="caret">${c.camps.length ? (open ? '▾' : '▸') : ''}</span>${esc(c.name)} <span class="small muted">${c.site === 'both' ? '' : c.site}</span> ${apiPill(c)}</span></td>${statCells(st[i])}<td>${balCell(c)}</td></tr>`;
+      body += `<tr class="click" data-cab="${c.id}" tabindex="0" aria-expanded="${open}"><td><span class="namecell"><span class="caret">${c.camps.length ? icon(open ? 'down' : 'right', 14) : ''}</span>${esc(c.name)} <span class="small muted">${c.site === 'both' ? '' : c.site}</span> ${apiPill(c)}</span></td>${statCells(st[i])}<td>${balCell(c)}</td></tr>`;
       if (open) c.camps.forEach(([n, sh], j) => {
         const k = .75 + ((j * 37) % 50) / 100; // кампании различаются по качеству
         const o = {}; for (const key in st[i]) o[key] = st[i][key] == null ? null : st[i][key] * sh * (['cost', 'clicks', 'visits'].includes(key) ? 1 : k);
@@ -313,13 +337,14 @@ PAGES.cabinets = root => {
     <h1>Кабинеты</h1><p class="sub">Расход и воронка по каждому кабинету, суммарно по площадкам и всего. Клик по кабинету раскрывает кампании.</p>
     <div class="card"><div class="tbl-wrap"><table>
       <thead><tr><th class="nosort">Кабинет</th><th>Расход, BYN</th><th>Клики</th><th>Визиты</th><th>Заявки на сайте</th><th>Лиды CRM</th><th>Чистые</th><th>Квалы</th><th>Продажи</th><th>Цена лида</th><th>Цена квала</th><th>Цена продажи</th><th>Выручка, BYN</th><th>Баланс</th></tr></thead>
-      <tbody>${body}<tr class="total"><td>Всего</td>${statCells(tot)}<td></td></tr></tbody></table></div>
+      <tbody>${body || `<tr><td colspan="14"><div class="empty">Под выбранные фильтры не попал ни один кабинет. <button class="btn sm" data-reset>Сбросить фильтры</button></div></td></tr>`}${body ? `<tr class="total"><td>Всего</td>${statCells(tot)}<td></td></tr>` : ''}</tbody></table></div>
       <div class="caveat">Лиды, квалы и продажи — по Битриксу (канал по UTM), конверсии кабинетов — только сигнал. «Без меток» — лиды без UTM, расхода нет. Баланс Яндекс Директа не виден: кабинеты — субклиенты агентства.</div>
     </div>
     <div class="grid g2 mt">
       <div class="card"><h2>Цена лида по кабинетам, BYN</h2><div class="chart-box sm"><canvas id="cpl"></canvas></div><div class="caveat">Пунктир — средняя по всем кабинетам.</div></div>
       <div class="card"><h2>Цена продажи по кабинетам, BYN</h2><div class="chart-box sm"><canvas id="cps"></canvas></div><div class="caveat">Продаж мало — цена прыгает; смотреть за 30+ дней.</div></div>
     </div>`);
+  root.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => $('#fReset').click());
   root.querySelectorAll('tr[data-cab]').forEach(tr => tr.onclick = () => { const id = tr.dataset.cab; state.openCabs = state.openCabs.includes(id) ? state.openCabs.filter(x => x !== id) : [...state.openCabs, id]; render(); });
   const cabs = CABS.filter(c => c.src !== 'none' && state.src.includes(c.src));
   const mk = (el, f, avg) => {
@@ -353,7 +378,7 @@ PAGES.managers = root => {
     <h1>Менеджеры</h1><p class="sub">Цветом — отклонение от регламента (Настройки). Видят только владелец и РОП. Клик по строке — карточка менеджера.</p>
     <div class="card"><div class="tbl-wrap"><table><thead><tr>
       <th class="nosort">Менеджер</th><th>Лидов</th><th>в день</th><th>Звонков</th><th>Минут разговора</th><th>Первый звонок, медиана</th><th>≤ ${R.firstCall} мин</th><th>Дозвон</th><th>Попыток</th><th>НБТ после 1 попытки</th><th>Скрипт</th><th>Квалы</th><th>Продажи</th><th>Выручка, BYN</th><th>План продаж</th>
-    </tr></thead><tbody>${rows.map(r => `<tr class="click ${r.id === sel ? 'sel' : ''}" data-m="${r.id}">
+    </tr></thead><tbody>${rows.map(r => `<tr class="click ${r.id === sel ? 'sel' : ''}" data-m="${r.id}" tabindex="0" aria-selected="${r.id === sel}">
       <td><b>${r.name}</b></td><td>${fmt(r.leads)}</td><td>${fmt(r.perDay, 1)}</td><td>${fmt(r.calls)}</td><td>${fmt(r.talk)}</td>
       <td class="${cls(r.first, R.firstCall, R.firstCall * 4, true)}">${r.first} мин</td><td class="${cls(r.le15, 60, 25)}">${r.le15} %</td>
       <td class="${cls(r.reach, R.reach, R.reach - 10)}">${fmt(r.reach)} %</td><td class="${cls(r.att, R.attempts, 1.5)}">${fmt(r.att, 1)}</td>
@@ -444,7 +469,7 @@ PAGES.talks = root => {
     <div class="grid g2 mt">
       ${['best', 'worst'].map(k => { const b = BEST_WORST[k]; return `<div class="card"><div class="toolbar"><h2 style="margin:0">${k === 'best' ? 'Лучший звонок недели' : 'Худший звонок недели'}</h2><span class="pill ${k === 'best' ? 'ok' : 'no'}">${MGR[b.mgr].name}</span></div>
         <div class="small muted">${b.id} · ${b.product} · ${b.dur}</div><p style="margin:8px 0">${esc(b.note)}</p><div class="quote">${esc(b.quote)}</div>
-        <div class="acts" style="margin-top:8px"><button class="btn sm" disabled title="В рабочей версии — плеер и расшифровка">▶ Запись и расшифровка</button></div></div>`; }).join('')}
+        <div class="acts" style="margin-top:8px"><button class="btn sm" disabled title="В рабочей версии — плеер и расшифровка">${icon('play', 12)} Запись и расшифровка</button></div></div>`; }).join('')}
     </div>
     <div class="grid g2 mt">
       <div class="card"><h2>Голос клиента: возражения</h2><table><thead><tr><th class="nosort">Возражение</th><th class="nosort">Доля</th><th class="nosort">Отработано</th></tr></thead><tbody>
@@ -497,7 +522,7 @@ function planSummary() {
 PAGES.plan = root => {
   const p = getPlan(), t = DEC.length / DEC_DAYS * 100;
   const prog = (fact, plan, inv) => { const fc = fact / DEC.length * DEC_DAYS; const ok = inv ? fc <= plan : fc >= plan; const w = Math.min(100, fact / plan * 100);
-    return `<td style="min-width:140px"><div class="prog"><i style="width:${w}%;background:${ok ? '#0aac23' : '#dc3c3d'}"></i><b style="left:${t}%"></b></div></td><td>${fmt(fact)}</td><td class="${ok ? 'ok' : 'bad'}">${fmt(fc)}</td><td>${ok ? '<span class="pill ok">✓ в темпе</span>' : `<span class="pill no">✕ ${inv ? 'перерасход' : 'отстаёт'} ${fmt(Math.abs(plan - fc))}</span>`}</td>`; };
+    return `<td style="min-width:140px"><div class="prog"><i style="width:${w}%;background:${ok ? '#0aac23' : '#dc3c3d'}"></i><b style="left:${t}%"></b></div></td><td>${fmt(fact)}</td><td class="${ok ? 'ok' : 'bad'}">${fmt(fc)}</td><td>${ok ? `<span class="pill ok">${icon('check', 12)} в темпе</span>` : `<span class="pill no">${icon('x', 12)} ${inv ? 'перерасход' : 'отстаёт'} ${fmt(Math.abs(plan - fc))}</span>`}</td>`; };
   const inp = (kind, id, k, v) => `<input class="planin" data-kind="${kind}" data-id="${id}" data-k="${k}" value="${v}" inputmode="numeric">`;
   root.insertAdjacentHTML('beforeend', `
     <h1>План / факт · декабрь 2026</h1><p class="sub">Прошло ${DEC.length} из ${DEC_DAYS} дней. Чёрная риска — где должен быть факт сегодня. План меняется прямо в таблице или строкой агента («план на декабрь: Менеджер 1 — 15 продаж»).</p>
@@ -578,10 +603,18 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.querySelector('.app').classList.contains('agent-open')) setAgentOpen(false);
 });
 $('#refresh').onclick = () => {
-  const b = $('#refresh'); b.disabled = true; b.textContent = 'Собираю…';
-  setTimeout(() => { b.disabled = false; b.textContent = 'Обновить'; const t = new Date(); $('#updated').textContent = 'обновлено 11.12 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); }, 1200);
+  const b = $('#refresh'), lbl = b.querySelector('span'); b.disabled = true; b.classList.add('busy'); lbl.textContent = 'Собираю…';
+  setTimeout(() => { b.disabled = false; b.classList.remove('busy'); lbl.textContent = 'Обновить'; const t = new Date(); $('#updated').textContent = 'обновлено 11.12 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); }, 1200);
 };
 
-window.App = { state, render, go, sum, rangeIdx, prevIdx, managerRows, cabStats, sumStats, getPlan, setPlan, planFact, planSummary, ALERTS, ADVICE, REG, setAgentOpen, logo, fmt, fmtPct, div, esc, DEC, DEC_DAYS, NAME };
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.frow, tr.click, .tile, .cutrow[tabindex]')) { e.preventDefault(); e.target.click(); }
+});
+$('#agentClose').innerHTML = icon('x', 18);
+$('#agentSend').innerHTML = icon('send', 18);
+$('#refresh').insertAdjacentHTML('afterbegin', icon('refresh', 14));
+$('#agentToggle').insertAdjacentHTML('afterbegin', icon('terminal', 15));
+
+window.App = { icon, state, render, go, sum, rangeIdx, prevIdx, managerRows, cabStats, sumStats, getPlan, setPlan, planFact, planSummary, ALERTS, ADVICE, REG, setAgentOpen, logo, fmt, fmtPct, div, esc, DEC, DEC_DAYS, NAME };
 setAgentOpen(window.innerWidth > 900 && store.get('agentOpen', true));
 render();
