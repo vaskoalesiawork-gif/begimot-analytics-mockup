@@ -136,6 +136,7 @@ function render() {
   $('#main').innerHTML = '';
   page($('#main'));
   save();
+  window.Agent && Agent.sync();
 }
 window.addEventListener('hashchange', () => { state.page = location.hash.replace('#/', '') || 'home'; render(); $('#main').scrollTop = 0; });
 function go(page) { if (location.hash !== '#/' + page) location.hash = '#/' + page; else render(); }
@@ -611,6 +612,7 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.frow, tr.click, .tile, .cutrow[tabindex]')) { e.preventDefault(); e.target.click(); }
 });
 $('#agentClose').innerHTML = icon('x', 18);
+$('#agentNew').insertAdjacentHTML('afterbegin', icon('refresh', 13));
 $('#agentSend').innerHTML = icon('send', 18);
 $('#refresh').insertAdjacentHTML('afterbegin', icon('refresh', 14));
 $('#agentToggle').insertAdjacentHTML('afterbegin', icon('terminal', 15));

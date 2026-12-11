@@ -4,9 +4,39 @@
 (() => {
   const { state, sum, rangeIdx, prevIdx, managerRows, cabStats, getPlan, setPlan, planFact, planSummary, ADVICE, REG, setAgentOpen, logo, fmt, div, esc, DEC, DEC_DAYS, NAME } = window.App;
   const log = document.getElementById('agentLog');
-  const SUGG = ['Кто из менеджеров хуже по скрипту?', 'Какой кабинет самый дорогой по квалу?', 'Почему просели продажи?', 'Покажи TikTok за 7 дней', 'Успеваем по плану?', 'Подними бюджет лучшей кампании', 'План на декабрь: Менеджер 3 — 8 продаж', 'Как смотреть баланс Яндекса?'];
-  document.getElementById('agentSuggest').innerHTML = SUGG.slice(0, 4).map(s => `<button>${s}</button>`).join('');
-  document.querySelectorAll('#agentSuggest button').forEach(b => b.onclick = () => ask(b.textContent));
+  // Контекст раздела: приветствие и подсказки меняются, пока чат не начат. После первого вопроса — держится.
+  const PAGE_CTX = {
+    home: () => ({ t: 'Вы на <b>главной</b>. Разберу, что просело в воронке, что делать сегодня, или поставлю нужный срез.',
+      q: ['Почему просели продажи?', 'Что делать сегодня?', 'Покажи Google за 30 дней', 'Какой кабинет самый дорогой по квалу?'] }),
+    cabinets: () => ({ t: 'Вы в разделе <b>«Кабинеты»</b>. Сравню цену лида, квала и продажи по кабинетам и подготовлю правки бюджета — применяются только после «Да».',
+      q: ['Какой кабинет самый дорогой по квалу?', 'Подними бюджет лучшей кампании', 'Покажи TikTok за 7 дней', 'Как смотреть баланс Яндекса?'] }),
+    managers: () => { const m = MGRS.find(x => x.id === state.selMgr) || MGRS[0];
+      return { t: `Вы в разделе <b>«Менеджеры»</b>, открыта карточка <b>${esc(m.name)}</b>. Сравню менеджеров, разберу ошибки и дам советы.`,
+        q: ['Кто из менеджеров хуже по скрипту?', `Советы ${m.name}`, 'Кто из менеджеров медленнее звонит?', 'Кто отстаёт от плана?'] }; },
+    talks: () => ({ t: 'Вы в разделе <b>«Разговоры и скрипт»</b>. Покажу, где команда отходит от скрипта, и соберу советы с примерами из лучших звонков.',
+      q: ['Какие главные ошибки менеджеров?', 'Кто из менеджеров хуже по скрипту?', 'Советы Менеджер 3', 'Почему просели продажи?'] }),
+    messengers: () => ({ t: 'Вы в разделе <b>«Мессенджеры и задачи»</b>. Скажу, где медленно отвечаем и у кого просрочены задачи.',
+      q: ['Где медленнее всего отвечаем в чатах?', 'У кого больше просроченных задач?', 'Кто из менеджеров хуже по скрипту?'] }),
+    plan: () => ({ t: 'Вы в разделе <b>«План / факт»</b>. Посчитаю прогноз на конец месяца и поменяю план по вашей команде (после «Да»).',
+      q: ['Успеваем по плану?', 'План на декабрь: Менеджер 3 — 8 продаж', 'Кто отстаёт от плана?', 'Какой кабинет самый дорогой по квалу?'] }),
+    alerts: () => ({ t: 'Вы в разделе <b>«Тревоги»</b>. Объясню причину любой тревоги и что сделать первым.',
+      q: ['Что делать сегодня?', 'Кто из менеджеров медленнее звонит?', 'Как смотреть баланс Яндекса?'] }),
+    settings: () => ({ t: 'Вы в <b>«Настройках»</b>. Подскажу, как подключить агента и недостающие источники данных.',
+      q: ['Как подключить Hermes или Codex?', 'Как смотреть баланс Яндекса?', 'Что ещё не подключено?'] }),
+  };
+  let started = false;
+  function renderSuggest(list) {
+    const box = document.getElementById('agentSuggest');
+    box.innerHTML = list.map(q => `<button>${esc(q)}</button>`).join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => ask(b.textContent));
+  }
+  function sync() {
+    if (started) return;
+    const c = (PAGE_CTX[state.page] || PAGE_CTX.home)();
+    log.innerHTML = '';
+    addBot(`<p>${c.t}</p><p class="small muted">Макет: ответы по выдуманным данным. Подключается любой агент из терминала (Настройки → Агент).</p>`);
+    renderSuggest(c.q);
+  }
 
   const engineName = () => document.getElementById('agentEngine').value;
   const agentCharts = [];
@@ -16,7 +46,7 @@
 
   function ask(text) {
     text = String(text || '').trim(); if (!text) return;
-    setAgentOpen(true); addUser(text);
+    started = true; setAgentOpen(true); addUser(text);
     const r = answer(text);
     const steps = addBot(`<div class="steps">${[`${engineName()} · только чтение`, ...r.steps].map(s => `<div>${esc(s)}</div>`).join('')}</div>`);
     setTimeout(() => {
@@ -80,7 +110,7 @@
     }
 
     // 4. Менеджеры, скрипт, косяки
-    if (/менеджер|скрипт|косяк|ошибк|разговор|кто (лучше|хуже)|рейтинг|звонит/.test(t)) {
+    if (!/план|прогноз/.test(t) && /менеджер|скрипт|косяк|ошибк|разговор|кто (лучше|хуже)|рейтинг|звонит/.test(t)) {
       const R = REG(), rows = managerRows(I).sort((a, b) => a.script - b.script);
       const w = rows[0];
       return { steps: ['читаю leads, calls за период', 'считаю скорость, дозвон и выполнение скрипта'], sql: "SELECT manager, COUNT(*) leads, AVG(reached) reach, median(first_call_min),\n  AVG(mgr_named_payment+mgr_asked_need+…)/8 script FROM leads GROUP BY manager;",
@@ -125,7 +155,7 @@
     }
 
     // 8. План
-    if (/план|прогноз|успева|успеем/.test(t)) {
+    if (/план|прогноз|успева|успеем|отста/.test(t)) {
       const p = getPlan(), sm = planSummary();
       const rows = MGRS.map(mg => { const f = planFact('mgr', mg.id), fc = f.sold / DEC.length * DEC_DAYS, pl = p.mgr[mg.id].sold; return [mg.name, fmt(pl), fmt(f.sold, 1), `<span class="${fc >= pl ? 'ok' : 'bad'}">${fmt(fc)}</span>`]; });
       return { steps: ['читаю план декабря', `факт за ${DEC.length} дней`, 'прогноз по темпу'],
@@ -147,6 +177,19 @@
         after: d => bindActs(d, { show: show('home', { cur: w.k, mode: 'p' }) }) };
     }
 
+    // 10а. Задачи
+    if (/задач|просроч/.test(t)) {
+      const rows = MGRS.map(mg => [mg.name, TASKS[mg.id].open, TASKS[mg.id].overdue, TASKS[mg.id].onTime + ' %', TASKS[mg.id].reworkNoTask]).sort((a, b) => b[2] - a[2]);
+      return { steps: ['читаю задачи Битрикса (нужны права task)'], html: `<p>Больше всего просроченных задач у <b>${rows[0][0]}</b> — ${rows[0][2]}. «Доработать» без задачи — ${rows[0][4]} лидов.</p>${tbl(['Менеджер', 'Открыто', 'Просрочено', 'Вовремя', '«Доработать» без задачи'], rows)}<p class="small muted">Пример: права вебхука task ещё не выданы.</p><div class="acts">${btn('Открыть', '', 'o')}</div>`,
+        after: d => bindActs(d, { o: show('messengers') }) };
+    }
+    // 10б. Подключение агента и источников
+    if (/hermes|codex|подключ|адаптер|не подключено/.test(t)) {
+      const need = DATA_SOURCES.filter(x => x[2] !== 'ok');
+      return { steps: ['читаю настройки'], html: `<p>Агент подключается одной командой: дашборд передаёт вопрос в <code>{prompt}</code>, агент читает базу только на чтение и возвращает JSON (текст, таблица, график, фильтры, правки). Выбор — Настройки → Агент.</p>
+        <p><b>Ещё не подключено:</b></p><ul style="margin:0 0 0 18px;padding:0">${need.map(x => `<li><b>${esc(x[0])}</b> — ${esc(x[1])}</li>`).join('')}</ul><div class="acts">${btn('Открыть настройки', '', 'o')}</div>`,
+        after: d => bindActs(d, { o: show('settings') }) };
+    }
     // 10. Мессенджеры
     if (/мессендж|чат|viber|вайбер|telegram|телеграм|whatsapp|ватсап|instagram|директ инст/.test(t)) {
       const worst = [...MESSENGERS].sort((a, b) => b.first - a.first)[0];
@@ -167,6 +210,7 @@
   document.getElementById('agentEngine').selectedIndex = Math.max(0, ['claude', 'hermes', 'codex', 'custom'].indexOf(localStorage.getItem('bgm.engine') ? JSON.parse(localStorage.getItem('bgm.engine')) : 'claude'));
   document.getElementById('agentEngine').onchange = e => localStorage.setItem('bgm.engine', JSON.stringify(['claude', 'hermes', 'codex', 'custom'][e.target.selectedIndex]));
 
-  addBot(`<p>Привет! Я агент по статистике Бегимота и EpicTechno. Спросите про менеджеров, кабинеты, план или попросите показать срез — поставлю фильтры на дашборде.</p><p class="small muted">Макет: ответы по выдуманным данным. Подключается любой агент из терминала (Настройки → Агент).</p>`);
-  window.Agent = { ask };
+  document.getElementById('agentNew').onclick = () => { started = false; sync(); document.getElementById('agentText').focus(); };
+  sync();
+  window.Agent = { ask, sync };
 })();
