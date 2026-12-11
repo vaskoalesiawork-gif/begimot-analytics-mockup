@@ -392,3 +392,24 @@ tr.tot td { border-top: 1px solid var(--line-2); }
   .prop-row { flex-wrap: wrap; }
 }
 .err-hero .cutrow { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 64px; }
+
+/* Воронка по источникам */
+#fsSeg { flex-wrap: wrap; }
+#fsSeg button { display: inline-flex; gap: 6px; align-items: center; }
+.fs-mx td, .fs-mx th { text-align: right; vertical-align: top; }
+.fs-mx td:first-child, .fs-mx th:first-child { text-align: left; white-space: normal; min-width: 150px; }
+.fs-mx tr.lay td { font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); }
+.fs-h { border: 0; background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font: inherit; color: var(--text); font-weight: 600; padding: 2px 4px; border-radius: 6px; }
+.fs-h:hover { background: var(--accent-bg); }
+.fs-best { color: var(--good-text); font-weight: 600; }
+.fs-bn { box-shadow: inset 3px 0 0 var(--crit); font-size: 13.5px; }
+.fs-bn-h { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; font-size: 14px; }
+.fs-bn-h svg { color: var(--crit); }
+.fs-bn .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+tr.fs-bn-row td { background: var(--crit-bg); }
+.fs-one h2, .card h2 .logo { vertical-align: -2px; }
+.fs-one td:nth-child(3) .bar { height: 10px; }
+.fs-one td:nth-child(3) .bar i { display: block; height: 100%; border-radius: 3px; }
+.fs-money { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.fs-money b { font-size: 18px; }
+@container (max-width: 760px) { .fs-money { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

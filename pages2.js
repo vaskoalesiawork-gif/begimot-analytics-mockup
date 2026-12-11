@@ -249,4 +249,90 @@ PAGES.home = (orig => root => {
   });
 })(PAGES.home);
 
+
+/* ---------- Воронка по источникам ---------- */
+NAV.splice(1, 0, ['funnels', 'Воронка по источникам']);
+ICONS.funnels = '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>';
+const FSTEPS = BL.flatMap(b => b.s.filter(x => x[0] !== 'cost').map(([k, n, p]) => ({ k, n, p, block: b.n })));
+const BOTTLENECK = {
+  visits: 'клики не доходят до сайта — скорость загрузки, боты, площадки РСЯ/партнёров',
+  qs: 'посетители не начинают квиз — первый экран и оффер не цепляют',
+  contacts: 'бросают квиз до телефона — слишком много шагов или неудобные вопросы',
+  siteLeads: 'дошли до телефона, но не оставили — доверие, форма, платёж не показан',
+  clean: 'много мусора — аудитория широкая, нет фильтра в квизе',
+  reached: 'не дозваниваемся — скорость первого звонка, мало попыток, нет SMS',
+  qual: 'разговор не доводит до квала — скрипт, платёж в месяц, возражения',
+  won: 'квалы не доходят до оплаты — банки отказывают, нет второго банка',
+  sold: 'не доставлено — отмены и возвраты после оплаты',
+};
+function srcFunnel(I, ex) {
+  const o = {}; ['cost', 'revenue', ...FSTEPS.map(x => x.k)].forEach(k => o[k] = sum(k, I, Object.assign({ mgr: state.mgr }, ex))); return o;
+}
+const conv = (o, st) => st.p && o[st.k] != null && o[st.p] ? o[st.k] / o[st.p] * 100 : null;
+const fmtC = v => v == null ? '—' : fmt(v, v < 10 ? 1 : 0) + ' %';
+function moneyRows(o) {
+  const romi = o.cost && o.revenue != null ? (o.revenue * MARGIN - o.cost) / o.cost * 100 : null;
+  return [['Расход, BYN', fmt(o.cost)], ['Цена лида', fmt(div(o.cost, o.crm), 1)], ['Цена квала', fmt(div(o.cost, o.qual))], ['Цена продажи', fmt(div(o.cost, o.sold))], ['Выручка, BYN', fmt(o.revenue)], ['Окупаемость', romi == null ? '—' : (romi > 0 ? '+' : '') + fmt(romi) + ' %']];
+}
+PAGES.funnels = root => {
+  const I = rangeIdx(), mode = state.fsrc || 'all';
+  const SRCS = SOURCES.filter(x => state.site === 'all' || CABS.some(c => c.src === x.k && (c.site === state.site || c.site === 'both')));
+  const F = Object.fromEntries(SRCS.map(x => [x.k, srcFunnel(I, { src: x.k, cab: 'all' })]));
+  root.insertAdjacentHTML('beforeend', `
+    <h1>Воронка по источникам</h1>
+    <p class="sub">Каждая площадка — своя воронка: от клика до доставки. Сравнивайте доли переходов, а не штуки. Выберите площадку, чтобы разобрать её отдельно и по кабинетам.</p>
+    <div class="toolbar"><div class="seg" id="fsSeg"><button data-k="all" class="${mode === 'all' ? 'on' : ''}">Все рядом</button>${SRCS.map(x => `<button data-k="${x.k}" class="${mode === x.k ? 'on' : ''}">${logo(x)} ${x.name}</button>`).join('')}</div></div>
+    <div id="fsBody"></div>`);
+  root.querySelectorAll('#fsSeg button').forEach(b => b.onclick = () => { state.fsrc = b.dataset.k; render(); });
+  const body = $('#fsBody');
+  if (mode === 'all') {
+    const best = {}, worst = {};
+    FSTEPS.forEach(st => { if (!st.p) return; const v = SRCS.map(x => [x.k, conv(F[x.k], st)]).filter(x => x[1] != null); if (v.length > 1) { v.sort((a, b) => b[1] - a[1]); best[st.k] = v[0][0]; worst[st.k] = v[v.length - 1][0]; } });
+    let blk = '';
+    body.innerHTML = `
+      <div class="card"><h2>Сколько из 1 000 кликов доходит до каждого шага</h2><div class="chart-box" style="height:310px"><canvas id="fsSurv"></canvas></div>
+        <div class="legend">${SRCS.filter(x => x.k !== 'none').map(x => `<span><i style="background:${x.color}"></i>${x.name}</span>`).join('')}</div>
+        <div class="caveat">Шкала логарифмическая: каждая линия сетки — в 10 раз меньше. Чем выше линия справа, тем больше кликов превращается в продажи. «Без меток» — без кликов, на графике нет.</div></div>
+      <div class="card mt"><div class="tbl-wrap"><table class="fs-mx"><thead><tr><th class="nosort">Шаг</th>${SRCS.map(x => `<th class="nosort"><button class="fs-h" data-k="${x.k}">${logo(x)}${x.name}</button></th>`).join('')}</tr></thead><tbody>
+      ${FSTEPS.map(st => { const head = st.block !== blk ? (blk = st.block, `<tr class="lay"><td colspan="${SRCS.length + 1}">${st.block}</td></tr>`) : '';
+        return head + `<tr><td>${st.n}${st.p ? `<div class="small muted">от «${NAME[st.p]}»</div>` : ''}</td>${SRCS.map(x => { const v = F[x.k][st.k], c = conv(F[x.k], st), b = best[st.k] === x.k, w = worst[st.k] === x.k;
+          return `<td><b class="num">${fmt(v, v != null && v < 20 ? 1 : 0)}</b>${st.p ? `<div class="small ${w ? 'bad' : b ? 'fs-best' : 'muted'}">${b ? '▲ ' : w ? '▼ ' : ''}${fmtC(c)}</div>` : ''}</td>`; }).join('')}</tr>`; }).join('')}
+      <tr class="lay"><td colspan="${SRCS.length + 1}">Деньги</td></tr>
+      ${moneyRows(F[SRCS[0].k]).map((_, ri) => `<tr><td>${moneyRows(F[SRCS[0].k])[ri][0]}</td>${SRCS.map(x => `<td class="num">${moneyRows(F[x.k])[ri][1]}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <div class="caveat">▲ — лучшая доля перехода на этом шаге, ▼ — худшая. Клик по названию площадки — её воронка отдельно. Окупаемость — при марже ${fmt(MARGIN * 100)} % (допущение).</div></div>`;
+    body.querySelectorAll('.fs-h').forEach(b => b.onclick = () => { state.fsrc = b.dataset.k; render(); });
+    const steps = FSTEPS.filter(st => st.k !== 'clicks');
+    chart($('#fsSurv'), { type: 'line', data: { labels: ['Клики', ...steps.map(s => s.n)], datasets: SRCS.filter(x => x.k !== 'none' && F[x.k].clicks).map(x => ({ label: x.name, data: [1000, ...steps.map(s => F[x.k][s.k] == null ? null : +(F[x.k][s.k] / F[x.k].clicks * 1000).toPrecision(3))], borderColor: x.color, backgroundColor: x.color, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2 })) },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, c.parsed.y < 10 ? 2 : 0)} из 1 000` } } },
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 40, minRotation: 0, autoSkip: false, font: { size: 10.5 } } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
+    return;
+  }
+  // Одна площадка
+  const S = SRC[mode], o = F[mode], cabs = CABS.filter(c => c.src === mode && (state.site === 'all' || c.site === state.site || c.site === 'both'));
+  const others = SRCS.filter(x => x.k !== mode && x.k !== 'none').map(x => F[x.k]);
+  const oth = {}; Object.keys(o).forEach(k => { const xs = others.map(f => f[k]).filter(v => v != null); oth[k] = xs.length ? xs.reduce((a, b) => a + b, 0) : null; });
+  const rows = FSTEPS.map(st => { const c = conv(o, st), co = conv(oth, st); return { st, v: o[st.k], c, co, r: c != null && co ? c / co : null }; });
+  const bn = rows.filter(r => r.r != null && BOTTLENECK[r.st.k]).sort((a, b) => a.r - b.r)[0];
+  const strong = rows.filter(r => r.r != null).sort((a, b) => b.r - a.r)[0];
+  const CF = Object.fromEntries(cabs.map(c => [c.id, srcFunnel(I, { src: mode, cab: c.id })]));
+  const maxV = Math.max(...rows.map(r => r.v || 0), 1);
+  body.innerHTML = `
+    ${bn && bn.r < .9 ? `<div class="card fs-bn"><div class="fs-bn-h">${icon('alerts', 16)}<b>Узкое место ${esc(S.name)}: «${bn.st.n}»</b></div>
+      <div>${fmtC(bn.c)} против ${fmtC(bn.co)} у остальных площадок (${fmt((bn.r - 1) * 100)} %). Вероятная причина: ${BOTTLENECK[bn.st.k]}.</div>
+      ${strong && strong.r > 1.1 ? `<div class="small muted" style="margin-top:4px">Сильная сторона: «${strong.st.n}» — ${fmtC(strong.c)} против ${fmtC(strong.co)}.</div>` : ''}
+      <div class="acts" style="margin-top:8px"><button class="btn sm" data-ask="Почему у ${esc(S.name)} узкое место на шаге «${esc(bn.st.n)}»?">Спросить агента</button><button class="btn sm ghost" id="fsHome">Показать на главной</button></div></div>` : ''}
+    <div class="card mt"><h2>${logo(S)} ${esc(S.name)}: воронка против остальных площадок</h2><div class="tbl-wrap"><table class="fs-one"><thead><tr><th class="nosort">Шаг</th><th class="nosort">Штук</th><th class="nosort" style="width:30%"></th><th class="nosort">Переход</th><th class="nosort">У остальных</th><th class="nosort">Разница</th></tr></thead><tbody>
+      ${rows.map(r => { const d = r.r == null ? null : (r.r - 1) * 100, isBn = bn && r.st.k === bn.st.k && bn.r < .9;
+        return `<tr class="${isBn ? 'fs-bn-row' : ''}"><td>${r.st.n}</td><td class="num">${fmt(r.v, r.v != null && r.v < 20 ? 1 : 0)}</td><td><div class="bar"><i style="width:${Math.max(.5, Math.sqrt((r.v || 0) / maxV) * 100)}%;background:${S.color}"></i></div></td><td>${fmtC(r.c)}</td><td class="muted">${fmtC(r.co)}</td><td class="${d == null ? 'muted' : d <= -10 ? 'bad' : d >= 10 ? 'up' : 'muted'}">${d == null ? '—' : (d > 0 ? '+' : '') + fmt(d) + ' %'}</td></tr>`; }).join('')}
+      </tbody></table></div><div class="caveat">Полоса — объём шага (корень, чтобы малые шаги были видны). «У остальных» — все другие площадки вместе.</div></div>
+    ${cabs.length > 1 ? `<div class="card mt"><h2>По кабинетам ${esc(S.name)}</h2><div class="tbl-wrap"><table class="fs-mx"><thead><tr><th class="nosort">Шаг</th>${cabs.map(c => `<th class="nosort">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>
+      ${FSTEPS.map(st => `<tr><td>${st.n}</td>${cabs.map(c => { const v = CF[c.id][st.k], cv = conv(CF[c.id], st); return `<td><b class="num">${fmt(v, v != null && v < 20 ? 1 : 0)}</b>${st.p ? `<div class="small muted">${fmtC(cv)}</div>` : ''}</td>`; }).join('')}</tr>`).join('')}
+      ${moneyRows(o).map((m, ri) => `<tr><td>${m[0]}</td>${cabs.map(c => `<td class="num">${moneyRows(CF[c.id])[ri][1]}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div></div>` : ''}
+    <div class="card mt"><h2>Деньги ${esc(S.name)}</h2><div class="fs-money">${moneyRows(o).map(([n, v]) => `<div><div class="small muted">${n}</div><b class="num">${v}</b></div>`).join('')}</div></div>`;
+  if ($('#fsHome')) $('#fsHome').onclick = () => { state.src = [mode]; go('home'); };
+  body.querySelectorAll('[data-ask]').forEach(a => a.onclick = () => window.Agent && Agent.ask(a.dataset.ask));
+};
+
 document.addEventListener('DOMContentLoaded', () => render());

@@ -19,6 +19,9 @@
       q: ['Где медленнее всего отвечаем в чатах?', 'У кого больше просроченных задач?', 'Кто из менеджеров хуже по скрипту?'] }),
     plan: () => ({ t: 'Вы в разделе <b>«План / факт»</b>. Посчитаю прогноз на конец месяца и поменяю план по вашей команде (после «Да»).',
       q: ['Успеваем по плану?', 'План на декабрь: Менеджер 3 — 8 продаж', 'Кто отстаёт от плана?', 'Какой кабинет самый дорогой по квалу?'] }),
+    funnels: () => { const k = state.fsrc || 'all', nm = k === 'all' ? null : SRC[k].name;
+      return { t: nm ? `Вы в разделе <b>«Воронка по источникам»</b>, открыт <b>${esc(nm)}</b>. Найду узкое место и сравню кабинеты.` : 'Вы в разделе <b>«Воронка по источникам»</b>. Сравню площадки по каждому шагу и найду, где каждая теряет людей.',
+        q: nm ? [`Где узкое место у ${nm}?`, `Какой кабинет ${nm} лучше?`, 'Сравни все источники'] : ['Где узкое место у каждого источника?', 'Воронка TikTok', 'Какая площадка лучше доводит до продажи?'] }; },
     leads: () => ({ t: 'Вы в разделе <b>«Лиды сейчас»</b>. Оценю новые заявки (горячий, тёплый, холодный), предложу, кому отдать, и подготовлю SMS — всё после «Да».',
       q: ['Раздай новые лиды', 'Кто горячий прямо сейчас?', 'Как будут уходить SMS?', 'Что за последний час?'] }),
     sales: () => ({ t: 'Вы в разделе <b>«Анализ продаж»</b>. Скажу, где теряем деньги: скорость звонка, ошибки, банки, окупаемость кабинетов, когорты.',
@@ -78,6 +81,20 @@
     const t = raw.toLowerCase().replace(/ё/g, 'е');
     const I = rangeIdx(), P = prevIdx();
 
+    // 000. Воронка по источникам
+    if (/узк|воронк|сравни .*источник|площадк.* (лучше|хуже)|доводит до продаж/.test(t)) {
+      const I2 = rangeIdx(), keys = SOURCES.filter(x => x.k !== 'none').map(x => x.k);
+      const one = keys.find(k => t.includes(SRC[k].name.toLowerCase().split(' ')[0].replace('ё', 'е')) || (k === 'meta' && /facebook|фейсбук|meta/.test(t)) || (k === 'tiktok' && /тикток/.test(t)) || (k === 'yandex' && /яндекс|директ/.test(t)) || (k === 'google' && /гугл/.test(t)));
+      const F2 = Object.fromEntries(keys.map(k => [k, srcFunnel(I2, { src: k, cab: 'all' })]));
+      const bnOf = k => { const oth = {}; Object.keys(F2[k]).forEach(x => oth[x] = keys.filter(y => y !== k).reduce((a, y) => a + (F2[y][x] || 0), 0));
+        return FSTEPS.filter(st => st.p && BOTTLENECK[st.k]).map(st => ({ st, c: conv(F2[k], st), co: conv(oth, st) })).filter(r => r.c != null && r.co).map(r => ({ ...r, r: r.c / r.co })).sort((a, b) => a.r - b.r)[0]; };
+      const list = one ? [one] : keys;
+      const rows = list.map(k => { const b = bnOf(k); return [SRC[k].name, b ? esc(b.st.n) : '—', b ? `${fmtC(b.c)} / ${fmtC(b.co)}` : '—', b ? `<span style="white-space:normal">${esc(BOTTLENECK[b.st.k])}</span>` : '']; });
+      const per1000 = keys.map(k => [SRC[k].name, F2[k].clicks ? F2[k].sold / F2[k].clicks * 1000 : null]).sort((a, b) => (b[1] || 0) - (a[1] || 0));
+      return { steps: ['считаю воронку каждой площадки за период', 'сравниваю доли переходов с остальными площадками'], sql: "SELECT src, stage, SUM(n) FROM funnel_daily WHERE date BETWEEN … GROUP BY src, stage;",
+        html: `${one ? '' : `<p>До продажи лучше всего доводит <b>${per1000[0][0]}</b>: ${fmt(per1000[0][1], 2)} продажи на 1 000 кликов; хуже — <b>${per1000[per1000.length - 1][0]}</b> (${fmt(per1000[per1000.length - 1][1], 2)}).</p>`}<p>Узкое место — шаг, где доля перехода ниже всего относительно остальных площадок:</p>${tbl(['Площадка', 'Шаг', 'Переход / у остальных', 'Вероятная причина'], rows)}<div class="acts">${btn('Открыть воронку', '', 'o')}</div>`,
+        after: d => bindActs(d, { o: show('funnels', { fsrc: one || 'all' }) }) };
+    }
     // 00. Лиды сейчас, SMS, анализ продаж, итоги, агент
     if (/раздай|распредел|горяч|тепл|холодн|приоритет|за последний час|за час/.test(t)) {
       const lim = /час/.test(t) ? 60 : 120, list = LIVE_LEADS.filter(l => l.mins <= (/раздай|распредел/.test(t) ? 1440 : lim)), plan = leadPlan(list);
