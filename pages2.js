@@ -318,7 +318,8 @@ PAGES.funnels = root => {
 
 /* ---------- Детализация воронки: площадка → кабинет / тип → кампания → креатив ---------- */
 const fHash = str => { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
-const fMult = (seed, j) => .78 + fHash(seed + '|' + j) * .44;
+const F_BIG = new Set([1, 3, 7, 9]); // клики, квиз, чистые, квалы — здесь креативы реально отличаются
+const fMult = (seed, j) => F_BIG.has(j) ? .8 + fHash(seed + '|' + j) * .4 : j === 'cost' ? .85 + fHash(seed + '|' + j) * .3 : .95 + fHash(seed + '|' + j) * .1;
 const SPLIT_KEYS = ['impr', 'clicks', 'visits', 'qs', 'contacts', 'siteLeads', 'crm', 'clean', 'reached', 'qual', 'won', 'sold'];
 // Делит воронку родителя на детей: у каждого свои доли переходов, сумма по детям = родитель
 function fSplit(P, kids) {
@@ -363,7 +364,7 @@ function funnelViz(o, bnKey) {
 }
 function adMetrics(o, freq) {
   const romi = o.cost && o.revenue != null ? (o.revenue * MARGIN - o.cost) / o.cost * 100 : null;
-  return [['Расход, BYN', fmt(o.cost)], ['Показы', fmt(o.impr)], ['CTR', fmtPct(div(o.clicks, o.impr) * 100, 2)], ['Цена клика', fmt(div(o.cost, o.clicks), 2)], ['Цена 1 000 показов', fmt(div(o.cost, o.impr) * 1000, 1)],
+  return [['1 BYN → выручки', o.cost && o.revenue != null ? fmt(o.revenue / o.cost, 1) + ' BYN' : '—'], ['Расход, BYN', fmt(o.cost)], ['Показы', fmt(o.impr)], ['CTR', fmtPct(div(o.clicks, o.impr) * 100, 2)], ['Цена клика', fmt(div(o.cost, o.clicks), 2)], ['Цена 1 000 показов', fmt(div(o.cost, o.impr) * 1000, 1)],
     ...(freq ? [['Частота', fmt(freq, 1)]] : []), ['Цена лида', fmt(div(o.cost, o.crm), 1)], ['Цена квала', fmt(div(o.cost, o.qual))], ['Цена продажи', fmt(div(o.cost, o.sold))], ['Выручка, BYN', fmt(o.revenue)], ['Окупаемость', romi == null ? '—' : (romi > 0 ? '+' : '') + fmt(romi) + ' %']];
 }
 function fBottleneck(o, ref) {
@@ -487,7 +488,7 @@ Object.assign(ICONS, {
   m_sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   m_dir: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6.2 8-6.2s7 2.2 8 6.2"/>',
 });
-const MICON_BY_NAME = { 'Расход, BYN': 'm_cost', 'Показы': 'm_impr', 'CTR': 'm_ctr', 'Цена клика': 'm_coin', 'Цена 1 000 показов': 'm_impr', 'Частота': 'm_freq', 'Цена лида': 'm_tag', 'Цена квала': 'm_tag', 'Цена продажи': 'm_tag', 'Выручка, BYN': 'm_revenue', 'Окупаемость': 'm_romi' };
+const MICON_BY_NAME = { '1 BYN → выручки': 'm_romi', 'Расход, BYN': 'm_cost', 'Показы': 'm_impr', 'CTR': 'm_ctr', 'Цена клика': 'm_coin', 'Цена 1 000 показов': 'm_impr', 'Частота': 'm_freq', 'Цена лида': 'm_tag', 'Цена квала': 'm_tag', 'Цена продажи': 'm_tag', 'Выручка, BYN': 'm_revenue', 'Окупаемость': 'm_romi' };
 const KPI_ICON = [['Расход', 'm_cost'], ['Лиды', 'm_lead'], ['Цена лида', 'm_tag'], ['Квалы', 'm_qual'], ['Продажи', 'm_sold'], ['Цена продажи', 'm_tag']];
 
 /* ---------- Режим «Директор»: всё просто и графично ---------- */
@@ -511,25 +512,26 @@ function simpleFunnel(o, bnKey, mini) {
   }).join('') + '</div>';
 }
 function simpleTiles(o, freq) {
-  const r = romiOf(o), t = [['m_cost', 'Потратили', fmt(o.cost), 'BYN'], ['m_impr', 'Показы', fmt(o.impr), ''], ['m_ctr', 'Кликают', fmtPct(div(o.clicks, o.impr) * 100, 2), 'CTR'],
-    ['m_lead', 'Заявок', nfmt(o.crm), ''], ['m_sold', 'Продаж', nfmt(o.sold), ''], ['m_tag', 'Цена продажи', fmt(div(o.cost, o.sold)), 'BYN'],
+  const r = romiOf(o), back = div(o.revenue, o.cost), t = [['m_romi', '1 BYN рекламы →', back == null ? '—' : fmt(back, 1), 'BYN выручки', r == null ? '' : r > 0 ? 'good' : 'bad'], ['m_cost', 'Потратили', fmt(o.cost), 'BYN'], ['m_impr', 'Показы', fmt(o.impr), ''], ['m_ctr', 'Кликают', fmtPct(div(o.clicks, o.impr) * 100, 2), 'CTR'],
+    ['m_lead', 'Заявок', nfmt(o.crm), ''], ['m_tag', 'Цена лида', fmt(div(o.cost, o.crm), 1), 'BYN'], ['m_sold', 'Продаж', nfmt(o.sold), ''], ['m_tag', 'Цена продажи', fmt(div(o.cost, o.sold)), 'BYN'],
     ['m_revenue', 'Выручка', fmt(o.revenue), 'BYN'], [r != null && r < 0 ? 'm_loss' : 'm_romi', 'Окупаемость', r == null ? '—' : (r > 0 ? '+' : '') + fmt(r) + ' %', r == null ? '' : r > 0 ? 'в плюсе' : 'в минусе', r == null ? '' : r > 0 ? 'good' : 'bad']];
-  if (freq) t.splice(3, 0, ['m_freq', 'Частота', fmt(freq, 1), freq > 2.5 ? 'выгорает' : 'норма', freq > 2.5 ? 'bad' : '']);
+  if (freq) t.splice(4, 0, ['m_freq', 'Частота', fmt(freq, 1), freq > 2.5 ? 'выгорает' : 'норма', freq > 2.5 ? 'bad' : '']);
   return t.map(([ic, n, v, u, cls]) => `<div class="stile ${cls || ''}"><span class="st-i">${icon(ic, 18)}</span><div class="st-l">${n}</div><div class="st-v num">${v}${u ? `<span class="st-u">${u}</span>` : ''}</div></div>`).join('');
 }
 function verdictCard(name, o, bn, refName) {
   const r = romiOf(o), back = div(o.revenue, o.cost);
-  const head = r == null ? 'Пока мало данных для вывода' : r > 0 ? `${esc(name)} окупается` : `${esc(name)} пока в минусе`;
+  const head = r == null ? 'Пока мало данных для вывода' : `${esc(name)} ${r > 0 ? 'окупается' : 'пока в минусе'}: <span class="vd-num">1 BYN → ${fmt(back, 1)} BYN</span> выручки`;
   return `<div class="verdict ${r == null ? '' : r > 0 ? 'good' : 'bad'}"><span class="vd-i">${icon(r != null && r < 0 ? 'm_loss' : 'm_romi', 20)}</span><div>
     <div class="vd-h">${head}</div>
-    <div class="vd-t">${back != null ? `1 BYN рекламы приносит ${fmt(back, 1)} BYN выручки. ` : ''}${bn ? `Больше всего теряем на шаге «${bn.st.n}»: ${fmtC(bn.c)} против ${fmtC(bn.co)} у ${refName}.` : 'Явного узкого места нет.'}</div>
+    <div class="vd-t">Лид стоит <b>${fmt(div(o.cost, o.crm), 1)} BYN</b>, квал — <b>${fmt(div(o.cost, o.qual))} BYN</b>, продажа — <b>${fmt(div(o.cost, o.sold))} BYN</b>. ${bn ? `Больше всего теряем на шаге «${bn.st.n}»: ${fmtC(bn.c)} против ${fmtC(bn.co)} у ${refName}.` : 'Явного узкого места нет.'}</div>
     ${bn ? `<button class="btn sm" data-ask="Почему у «${esc(name)}» узкое место на шаге «${esc(bn.st.n)}» и что сделать?">Что делать?</button>` : ''}</div></div>`;
 }
 function srcCard(x, o, ref, i) {
   const r = romiOf(o), bn = ref ? fBottleneck(o, ref) : null;
   return `<button class="src-card" data-i="${i}"><div class="sc-h">${x.k ? logo(x) : `<span class="sc-dot" style="background:${x.color}"></span>`}<b>${esc(x.name)}</b><span class="pill ${r == null ? 'neutral' : r > 0 ? 'ok' : 'no'}">${r == null ? 'нет данных' : r > 0 ? 'окупается' : 'в минусе'}</span></div>
     ${simpleFunnel(o, bn && bn.r < .9 ? bn.st.k : null, true)}
-    <div class="sc-m"><span>${icon('m_cost', 14)}<b class="num">${fmt(o.cost)}</b> BYN</span><span>${icon('m_sold', 14)}<b class="num">${nfmt(o.sold)}</b> продаж</span><span>${icon('m_tag', 14)}<b class="num">${fmt(div(o.cost, o.sold))}</b> за продажу</span></div>
+    <div class="cr-money ${r == null ? 'mid' : r > 0 ? 'good' : 'bad'}"><span>1 BYN →</span><b class="num">${div(o.revenue, o.cost) == null ? '—' : fmt(div(o.revenue, o.cost), 1)} BYN</b><span class="cr-mv">выручки</span></div>
+    <div class="sc-m"><span>${icon('m_cost', 14)}<b class="num">${fmt(o.cost)}</b> BYN</span><span>${icon('m_lead', 14)}лид <b class="num">${fmt(div(o.cost, o.crm), 1)}</b></span><span>${icon('m_tag', 14)}продажа <b class="num">${fmt(div(o.cost, o.sold))}</b></span></div>
     ${bn && bn.r < .9 ? `<div class="sc-bn">${icon('alerts', 13)}Теряем на шаге «${bn.st.n}»</div>` : '<div class="sc-bn ok">Узкого места нет</div>'}
     <span class="sc-go">Разобрать ${icon('right', 12)}</span></button>`;
 }
@@ -548,7 +550,7 @@ function dirHome(root) {
   const SRCS = SOURCES.filter(x => state.site === 'all' || CABS.some(c => c.src === x.k && (c.site === state.site || c.site === 'both')));
   const F = Object.fromEntries(SRCS.map(x => [x.k, srcFunnel(I, { src: x.k, cab: 'all' })]));
   const d = (a, b, goodUp) => { if (a == null || !b) return ''; const ch = (a / b - 1) * 100, ok = goodUp ? ch >= 0 : ch <= 0; return Math.abs(ch) < .5 ? '<div class="st-d muted">как раньше</div>' : `<div class="st-d ${ok ? 'up' : 'down'}">${icon(ch >= 0 ? 'tup' : 'tdown', 10)} ${ch > 0 ? '+' : ''}${fmt(ch)} %</div>`; };
-  const T = [['m_cost', 'Потратили', o.cost, po && po.cost, false, 'BYN'], ['m_lead', 'Заявок', o.crm, po && po.crm, true, ''], ['m_sold', 'Продаж', o.sold, po && po.sold, true, ''],
+  const T = [['m_romi', '1 BYN рекламы →', div(o.revenue, o.cost), po && div(po.revenue, po.cost), true, 'BYN выручки'], ['m_cost', 'Потратили', o.cost, po && po.cost, false, 'BYN'], ['m_tag', 'Цена лида', div(o.cost, o.crm), po && div(po.cost, po.crm), false, 'BYN'], ['m_sold', 'Продаж', o.sold, po && po.sold, true, ''],
     ['m_tag', 'Цена продажи', div(o.cost, o.sold), po && div(po.cost, po.sold), false, 'BYN'], ['m_revenue', 'Выручка', o.revenue, po && po.revenue, true, 'BYN']];
   const al = ALERTS().filter(a => a.sev === 'crit' || a.sev === 'serious').slice(0, 3);
   const qn = AGENT_QUEUE.filter(q => !(store.get('queueDone', {})[q.id])).length;
@@ -556,7 +558,7 @@ function dirHome(root) {
   root.insertAdjacentHTML('beforeend', `
     <h1>Главное за период: ${esc(perName.toLowerCase())}</h1>
     ${verdictCard('Реклама в целом', o, null, '')}
-    <div class="dir-tiles">${T.map(([ic, n, a, b, up, u]) => `<div class="stile lg"><span class="st-i">${icon(ic, 20)}</span><div class="st-l">${n}</div><div class="st-v num">${nfmt(a)}${u ? `<span class="st-u">${u}</span>` : ''}</div>${d(a, b, up)}</div>`).join('')}</div>
+    <div class="dir-tiles">${T.map(([ic, n, a, b, up, u]) => `<div class="stile lg"><span class="st-i">${icon(ic, 20)}</span><div class="st-l">${n}</div><div class="st-v num">${ic === 'm_romi' ? fmt(a, 1) : nfmt(a)}${u ? `<span class="st-u">${u}</span>` : ''}</div>${d(a, b, up)}</div>`).join('')}</div>
     <div class="grid dir-g mt">
       <div class="card"><h2>Путь клиента: от клика до продажи</h2>${simpleFunnel(o, null)}<div class="caveat">Под стрелкой — сколько процентов дошло до следующего шага.</div></div>
       <div class="card"><h2>Нужно ваше решение</h2>

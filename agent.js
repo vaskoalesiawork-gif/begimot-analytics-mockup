@@ -45,6 +45,7 @@
   }
   function sync() {
     if (started) return;
+    Object.assign(PAGE_CTX, window.AGENT_CTX || {});
     const c = (PAGE_CTX[state.page] || PAGE_CTX.home)();
     log.innerHTML = '';
     addBot(`<p>${c.t}</p><p class="small muted">Макет: ответы по выдуманным данным. Подключается любой агент из терминала (Настройки → Агент).</p>`);
@@ -80,6 +81,7 @@
   function answer(raw) {
     const t = raw.toLowerCase().replace(/ё/g, 'е');
     const I = rangeIdx(), P = prevIdx();
+    for (const f of (window.AGENT_INTENTS || [])) { const r = f(t, { tbl, btn, bindActs, show }); if (r) return r; }
 
     // 000. Воронка по источникам
     if (/узк|воронк|сравни .*источник|площадк.* (лучше|хуже)|доводит до продаж/.test(t)) {
