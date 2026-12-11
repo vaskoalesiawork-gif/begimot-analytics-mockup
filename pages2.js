@@ -90,7 +90,7 @@ PAGES.leads = root => {
 };
 
 /* ---------- Анализ продаж ---------- */
-const AVG_CHECK = 3200, MARGIN = .3;
+let AVG_CHECK = 3200, MARGIN = .3;
 PAGES.sales = root => {
   const I = rangeIdx(), cm = state.cohMode || 'q';
   const errs = ERR_COST.map(e => ({ ...e, byn: Math.round(e.cnt * e.p * AVG_CHECK) })), errTot = errs.reduce((s, e) => s + e.byn, 0), errMax = Math.max(...errs.map(e => e.byn));
@@ -586,7 +586,7 @@ const GROUPS = [
   { k: 'money', name: 'Деньги и итоги', ic: 'sales', pages: [['sales', 'Анализ продаж'], ['plan', 'План / факт'], ['weekly', 'Итоги недели']] },
   { k: 'agent', name: 'Агент', ic: 'agent', pages: [['agent', 'Что делает агент'], ['settings', 'Настройки']] },
 ];
-const visPages = g => g.pages.filter(([k]) => !isDir() || DIR_NAV.includes(k));
+let visPages = g => g.pages.filter(([k]) => !isDir() || DIR_NAV.includes(k));
 const groupOf = page => GROUPS.find(g => g.pages.some(([k]) => k === page)) || GROUPS[0];
 const lastIn = g => { const l = store.get('lastTab', {})[g.k], v = visPages(g); return v.some(([k]) => k === l) ? l : v[0][0]; };
 renderNav = () => {

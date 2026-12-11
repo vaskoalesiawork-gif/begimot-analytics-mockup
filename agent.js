@@ -48,7 +48,7 @@
     Object.assign(PAGE_CTX, window.AGENT_CTX || {});
     const c = (PAGE_CTX[state.page] || PAGE_CTX.home)();
     log.innerHTML = '';
-    addBot(`<p>${c.t}</p><p class="small muted">Макет: ответы по выдуманным данным. Подключается любой агент из терминала (Настройки → Агент).</p>`);
+    addBot(`<p>${c.t}</p><p class="small muted">${window.REAL_ON ? 'Рабочая версия: отвечаю по реальным данным из базы.' : 'Макет: ответы по выдуманным данным.'} Подключается любой агент из терминала (Настройки → Агент).</p>`);
     renderSuggest(c.q);
   }
 
@@ -61,8 +61,8 @@
   function ask(text) {
     text = String(text || '').trim(); if (!text) return;
     started = true; setAgentOpen(true); addUser(text);
-    const r = answer(text);
-    const steps = addBot(`<div class="steps">${[`${engineName()} · только чтение`, ...r.steps].map(s => `<div>${esc(s)}</div>`).join('')}</div>`);
+    const r = (window.AGENT_WRAP || (x => x))(answer(text), text);
+    const steps = addBot(`<div class="steps">${[`${engineName()} · ${r.badge || 'только чтение'}`, ...r.steps].map(s => `<div>${esc(s)}</div>`).join('')}</div>`);
     setTimeout(() => {
       steps.remove();
       const d = addBot(r.html + (r.sql ? `<details><summary>что агент выполнил</summary><pre class="code">${esc(r.sql)}</pre></details>` : ''));
@@ -242,7 +242,7 @@
     // 7. Кабинеты
     if (/кабинет|цена|дорог|дешев|окупа|расход|квал/.test(t)) {
       const st = CABS.filter(c => c.src !== 'none').map(c => ({ c, s: cabStats(c, I) })).map(x => ({ ...x, cpq: div(x.s.cost, x.s.qual), cpl: div(x.s.cost, x.s.crm) })).sort((a, b) => (b.cpq || 0) - (a.cpq || 0));
-      const worst = st[0], best = st[st.length - 1];
+      const priced = st.filter(x => x.cpq != null), worst = priced[0] || st[0], best = priced[priced.length - 1] || st[st.length - 1];
       return { steps: ['читаю ad_daily и лиды по кабинетам', 'считаю цену лида, квала, продажи'], sql: 'SELECT acc, SUM(cost_byn), SUM(leads), SUM(qual) FROM v_campaign_day GROUP BY acc;',
         html: `<p>Дороже всего квал в <b>${esc(SOURCES.find(x => x.k === worst.c.src).name)} · ${esc(worst.c.name)}</b> — ${fmt(worst.cpq)} BYN. Дешевле всего — <b>${esc(SOURCES.find(x => x.k === best.c.src).name)} · ${esc(best.c.name)}</b>, ${fmt(best.cpq)} BYN.</p>
           <div style="height:170px;position:relative;background:#fff;border-radius:8px;padding:4px"><canvas></canvas></div>
@@ -310,5 +310,5 @@
 
   document.getElementById('agentNew').onclick = () => { started = false; sync(); document.getElementById('agentText').focus(); };
   sync();
-  window.Agent = { ask, sync };
+  window.Agent = { ask, sync, answer, addBot, tbl, btn, bindActs, show };
 })();
