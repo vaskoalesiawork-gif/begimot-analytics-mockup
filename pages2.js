@@ -281,10 +281,13 @@ PAGES.funnels = root => {
   root.insertAdjacentHTML('beforeend', `
     <h1>Воронка по источникам</h1>
     <p class="sub">Каждая площадка — своя воронка: от клика до доставки. Сравнивайте доли переходов, а не штуки. Выберите площадку, чтобы разобрать её отдельно и по кабинетам.</p>
-    <div class="toolbar"><div class="seg" id="fsSeg"><button data-k="all" class="${mode === 'all' ? 'on' : ''}">Все рядом</button>${SRCS.map(x => `<button data-k="${x.k}" class="${mode === x.k ? 'on' : ''}">${logo(x)} ${x.name}</button>`).join('')}</div></div>
+    <div class="toolbar"><div class="seg" id="fsSeg"><button data-k="all" class="${mode === 'all' ? 'on' : ''}">Все рядом</button>${SRCS.map(x => `<button data-k="${x.k}" class="${mode === x.k ? 'on' : ''}">${logo(x)} ${x.name}</button>`).join('')}</div>
+      <div class="seg" id="fsView">${[['simple', 'Просто'], ['viz', 'Картинка'], ['tbl', 'Таблица']].map(([k, n]) => `<button data-v="${k}" class="${fView() === k ? 'on' : ''}" aria-pressed="${fView() === k}">${n}</button>`).join('')}</div></div>
     <div id="fsBody"></div>`);
   root.querySelectorAll('#fsSeg button').forEach(b => b.onclick = () => { state.fsrc = b.dataset.k; render(); });
+  root.querySelectorAll('#fsView button').forEach(b => b.onclick = () => { state.fview = b.dataset.v; render(); });
   const body = $('#fsBody');
+  if (mode === 'all' && fView() === 'simple') { simpleAll(body, I, SRCS, F); return; }
   if (mode === 'all') {
     const best = {}, worst = {};
     FSTEPS.forEach(st => { if (!st.p) return; const v = SRCS.map(x => [x.k, conv(F[x.k], st)]).filter(x => x[1] != null); if (v.length > 1) { v.sort((a, b) => b[1] - a[1]); best[st.k] = v[0][0]; worst[st.k] = v[v.length - 1][0]; } });
@@ -369,7 +372,7 @@ function fBottleneck(o, ref) {
 const KID_COLORS = ['#1b64be', '#c4320a', '#2a9d8f', '#b26b00', '#7a5c99', '#5b6472'];
 function fsNodeView(body, I, mode, SRCS, F) {
   const S = SRC[mode], fp = state.fpath && state.fpath.src === mode ? state.fpath : (state.fpath = { src: mode, by: 'cab' });
-  const view = state.fview || 'viz';
+  const view = fView();
   const cabs = CABS.filter(c => c.src === mode && (state.site === 'all' || c.site === state.site || c.site === 'both'));
   const allCamps = cabs.flatMap(c => fCamps(I, c));
   // Текущий узел, его соседи (для сравнения) и дети (для детализации)
@@ -406,11 +409,25 @@ function fsNodeView(body, I, mode, SRCS, F) {
   const rows = FSTEPS.map(st => { const c = conv(o, st), co = ref ? conv(ref, st) : null; return { st, v: o[st.k], c, co, r: c != null && co ? c / co : null }; });
   const maxV = Math.max(...rows.map(r => r.v || 0), 1);
   const kidLabel = level === 'src' ? (fp.by === 'type' ? 'Типы рекламы' : 'Кабинеты') : level === 'grp' ? 'Кампании' : 'Креативы';
+  if (view === 'simple') {
+    const crumbsHTML = `<nav class="crumbs" aria-label="Уровень детализации">${crumbs.map(([n, f], i) => f ? `<button data-c="${i}">${esc(n)}</button>` : `<b>${esc(n)}</b>`).join(`<span>${icon('right', 12)}</span>`)}</nav>`;
+    body.innerHTML = crumbsHTML + `
+      <div class="toolbar"><h2 class="sf-title">${logo(S)} ${esc(node.name)}</h2>${level === 'src' ? `<div class="seg" id="fsBy"><button data-b="cab" class="${fp.by !== 'type' ? 'on' : ''}">По кабинетам</button><button data-b="type" class="${fp.by === 'type' ? 'on' : ''}">По типам рекламы</button></div>` : ''}</div>
+      ${verdictCard(node.name, o, showBn ? bn : null, refName)}
+      <div class="sf-wrap card mt"><div>${simpleFunnel(o, showBn ? bn.st.k : null)}</div><div class="sf-tiles">${simpleTiles(o, freq)}</div></div>
+      ${kids.length ? `<h2 class="sf-h">${kidLabel} <span class="small muted">— нажмите, чтобы разобрать</span></h2><div class="src-cards">${kids.map((k, i) => srcCard({ name: k.name, color: KID_COLORS[i % KID_COLORS.length] }, k.o, fAdd(kids.filter(x => x !== k).map(x => x.o)), i)).join('')}</div>` : ''}
+      ${level === 'camp' || level === 'cr' ? `<p class="caveat">Кампании и креативы в макете — расчётные доли от кабинета; в рабочей версии — из API кабинетов и меток utm_campaign / utm_content.</p>` : ''}`;
+    body.querySelectorAll('.crumbs button').forEach(b => b.onclick = () => { crumbs[+b.dataset.c][1](); render(); });
+    body.querySelectorAll('#fsBy button').forEach(b => b.onclick = () => { state.fpath = { src: mode, by: b.dataset.b }; render(); });
+    body.querySelectorAll('.src-card').forEach(b => b.onclick = () => { kids[+b.dataset.i].go(); render(); });
+    body.querySelectorAll('[data-ask]').forEach(a => a.onclick = e => { e.stopPropagation(); window.Agent && Agent.ask(a.dataset.ask); });
+    return;
+  }
   body.innerHTML = `
     <nav class="crumbs" aria-label="Уровень детализации">${crumbs.map(([n, f], i) => f ? `<button data-c="${i}">${esc(n)}</button>` : `<b>${esc(n)}</b>`).join(`<span>${icon('right', 12)}</span>`)}</nav>
     <div class="toolbar"><h2 style="margin:0;display:flex;gap:8px;align-items:center">${logo(S)} ${esc(node.name)}</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${level === 'src' ? `<div class="seg" id="fsBy"><button data-b="cab" class="${fp.by !== 'type' ? 'on' : ''}">По кабинетам</button><button data-b="type" class="${fp.by === 'type' ? 'on' : ''}">По типам рекламы</button></div>` : ''}
-      <div class="seg" id="fsView"><button data-v="viz" class="${view === 'viz' ? 'on' : ''}">Картинка</button><button data-v="tbl" class="${view === 'tbl' ? 'on' : ''}">Таблица</button></div></div></div>
+</div></div>
     ${showBn ? `<div class="card fs-bn"><div class="fs-bn-h">${icon('alerts', 16)}<b>Узкое место: «${bn.st.n}»</b></div>
       <div>${fmtC(bn.c)} против ${fmtC(bn.co)} у ${refName} (${fmt((bn.r - 1) * 100)} %). Вероятная причина: ${BOTTLENECK[bn.st.k]}.</div>
       ${strong && strong.r > 1.1 ? `<div class="small muted" style="margin-top:4px">Сильная сторона: «${strong.st.n}» — ${fmtC(strong.c)} против ${fmtC(strong.co)}.</div>` : ''}
@@ -420,7 +437,7 @@ function fsNodeView(body, I, mode, SRCS, F) {
       ${rows.map(r => { const d = r.r == null ? null : (r.r - 1) * 100, isBn = showBn && r.st.k === bn.st.k;
         return `<tr class="${isBn ? 'fs-bn-row' : ''}"><td>${r.st.n}</td><td class="num">${fmt(r.v, r.v != null && r.v < 20 ? 1 : 0)}</td><td><div class="bar"><i style="width:${Math.max(.5, Math.sqrt((r.v || 0) / maxV) * 100)}%;background:${S.color}"></i></div></td><td>${fmtC(r.c)}</td>${ref ? `<td class="muted">${fmtC(r.co)}</td><td class="${d == null ? 'muted' : d <= -10 ? 'bad' : d >= 10 ? 'up' : 'muted'}">${d == null ? '—' : (d > 0 ? '+' : '') + fmt(d) + ' %'}</td>` : ''}</tr>`; }).join('')}
       </tbody></table></div><div class="caveat">Полоса — объём шага (корень, чтобы малые шаги были видны).${ref ? ` Сравнение — с ${refName} вместе.` : ''}</div>`}</div>
-    <div class="card mt"><h2>Реклама и деньги</h2><div class="fs-money">${adMetrics(o, freq).map(([n, v]) => `<div><div class="small muted">${n}</div><b class="num">${v}</b></div>`).join('')}</div>
+    <div class="card mt"><h2>Реклама и деньги</h2><div class="fs-money">${adMetrics(o, freq).map(([n, v]) => `<div class="mtile"><span class="mt-i">${icon(MICON_BY_NAME[n] || 'm_tag', 16)}</span><div><div class="small muted">${n}</div><b class="num">${v}</b></div></div>`).join('')}</div>
       ${level === 'cr' && freq ? `<div class="caveat">Частота — сколько раз один человек видел креатив. Выше 2,5 при падающем CTR — креатив выгорает.</div>` : ''}</div>
     ${kids.length ? `<div class="card mt"><div class="toolbar"><h2 style="margin:0">${kidLabel}: ${view === 'viz' ? 'сколько из 1 000 кликов доходит' : 'воронка рядом'}</h2><span class="small muted">клик по названию — провалиться глубже</span></div>
       ${view === 'viz' ? `<div class="chart-box" style="height:280px"><canvas id="fsKids"></canvas></div><div class="legend fs-kleg">${kids.map((k, i) => `<button data-k="${i}"><i style="background:${KID_COLORS[i % KID_COLORS.length]}"></i>${esc(k.name)}${icon('right', 12)}</button>`).join('')}</div>` : `
@@ -432,7 +449,6 @@ function fsNodeView(body, I, mode, SRCS, F) {
     <p class="caveat">${level === 'src' || level === 'grp' ? '' : 'Кампании и креативы в макете — расчётные доли от кабинета; в рабочей версии — из API кабинетов (расход, показы, клики) и меток utm_campaign / utm_content в заявках.'}</p>`;
   body.querySelectorAll('.crumbs button').forEach(b => b.onclick = () => { crumbs[+b.dataset.c][1](); render(); });
   body.querySelectorAll('#fsBy button').forEach(b => b.onclick = () => { state.fpath = { src: mode, by: b.dataset.b }; render(); });
-  body.querySelectorAll('#fsView button').forEach(b => b.onclick = () => { state.fview = b.dataset.v; render(); });
   body.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kids[+b.dataset.k].go(); render(); });
   if ($('#fsHome')) $('#fsHome').onclick = () => { state.src = [mode]; go('home'); };
   body.querySelectorAll('[data-ask]').forEach(a => a.onclick = () => window.Agent && Agent.ask(a.dataset.ask));
@@ -443,5 +459,140 @@ function fsNodeView(body, I, mode, SRCS, F) {
         scales: { x: { grid: { display: false }, ticks: { maxRotation: 40, autoSkip: false, font: { size: 10.5 } } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
   }
 }
+
+
+/* ---------- Иконки показателей ---------- */
+Object.assign(ICONS, {
+  m_cost: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3.5"/><path d="M3 7.5V18a2 2 0 0 0 2 2h15V8.5H5.5A2.5 2.5 0 0 1 3 6"/><circle cx="16.5" cy="14.2" r="1.2"/>',
+  m_impr: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  m_clicks: '<path d="M5 3.5l6.5 16 2.2-6.6 6.6-2.2z"/>',
+  m_ctr: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  m_coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.4c-.5-.9-1.4-1.4-2.6-1.4-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.2 0-2.1-.5-2.6-1.4M12 6.5V8M12 16v1.5"/>',
+  m_tag: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8" cy="8" r="1.4"/>',
+  m_freq: '<path d="M17 3l3 3-3 3"/><path d="M4 11.5V10a4 4 0 0 1 4-4h12"/><path d="M7 21l-3-3 3-3"/><path d="M20 12.5V14a4 4 0 0 1-4 4H4"/>',
+  m_lead: '<circle cx="9.5" cy="8" r="3.8"/><path d="M2.5 20.5c.8-3.5 3.6-5.8 7-5.8s6.2 2.3 7 5.8"/><path d="M19 7.5v6M16 10.5h6"/>',
+  m_visits: '<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/>',
+  m_quiz: '<path d="M9.5 6.5h10.5M9.5 12h10.5M9.5 17.5h10.5"/><path d="M4 6.5l1 1 1.8-2M4 12l1 1 1.8-2"/><circle cx="5" cy="17.5" r=".9"/>',
+  m_form: '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>',
+  m_send: '<path d="M21 3L10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5-7.5-4z"/>',
+  m_clean: '<path d="M12 3l7.5 3v5.5c0 4.7-3.2 7.9-7.5 9.5-4.3-1.6-7.5-4.8-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+  m_phone: '<path d="M5.5 3.5h3.3l1.7 4.6-2.2 1.4a11.5 11.5 0 0 0 6.2 6.2l1.4-2.2 4.6 1.7v3.3a2 2 0 0 1-2.1 2A16.5 16.5 0 0 1 3.5 5.6a2 2 0 0 1 2-2.1z"/>',
+  m_qual: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.5 2.5 5-5.2"/>',
+  m_won: '<path d="M2.5 6.5h11.5v9.5H2.5z"/><path d="M14 10h4l3.5 3.5V16H14"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>',
+  m_sold: '<path d="M20.5 7.5L12 3 3.5 7.5 12 12z"/><path d="M3.5 7.5v9L12 21l8.5-4.5v-9"/><path d="M12 12v9"/>',
+  m_revenue: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/>',
+  m_romi: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  m_loss: '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
+  m_down: '<path d="M12 4.5v15M6.5 14l5.5 5.5 5.5-5.5"/>',
+  m_dir: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6.2 8-6.2s7 2.2 8 6.2"/>',
+});
+const MICON_BY_NAME = { 'Расход, BYN': 'm_cost', 'Показы': 'm_impr', 'CTR': 'm_ctr', 'Цена клика': 'm_coin', 'Цена 1 000 показов': 'm_impr', 'Частота': 'm_freq', 'Цена лида': 'm_tag', 'Цена квала': 'm_tag', 'Цена продажи': 'm_tag', 'Выручка, BYN': 'm_revenue', 'Окупаемость': 'm_romi' };
+const KPI_ICON = [['Расход', 'm_cost'], ['Лиды', 'm_lead'], ['Цена лида', 'm_tag'], ['Квалы', 'm_qual'], ['Продажи', 'm_sold'], ['Цена продажи', 'm_tag']];
+
+/* ---------- Режим «Директор»: всё просто и графично ---------- */
+const isDir = () => !!store.get('dir', false);
+const fView = () => isDir() ? (state.fview === 'tbl' || state.fview === 'viz' ? state.fview : 'simple') : (state.fview || 'simple');
+const DIR_NAV = ['home', 'funnels', 'leads', 'sales', 'weekly', 'alerts', 'agent'];
+const DIR_OWN = ['home', 'funnels'];
+const SF = [['clicks', 'Клики', 'm_clicks'], ['crm', 'Заявки', 'm_lead'], ['reached', 'Дозвонились', 'm_phone'], ['qual', 'Квалы', 'm_qual'], ['sold', 'Продажи', 'm_sold']];
+const SF_FILL = ['#d6e8fd', '#a9cff8', '#6eaaee', '#2f7fd6', '#1b64be'];
+const SF_BN = { visits: 'crm', qs: 'crm', contacts: 'crm', siteLeads: 'crm', crm: 'crm', clean: 'reached', reached: 'reached', qual: 'qual', won: 'sold', sold: 'sold' };
+const romiOf = o => o.cost && o.revenue != null ? (o.revenue * MARGIN - o.cost) / o.cost * 100 : null;
+const nfmt = v => fmt(v, v != null && v < 20 ? 1 : 0);
+// Графическая воронка: 5 шагов, ширина — по логарифму, чтобы маленькие шаги были видны
+function simpleFunnel(o, bnKey, mini) {
+  const top = Math.max(2, ...SF.map(([k]) => o[k] || 0)), L = v => v > 0 ? Math.max(.16, Math.log10(Math.max(v, 1)) / Math.log10(top)) : .16;
+  const bnStep = bnKey ? SF_BN[bnKey] : null;
+  return `<div class="sf${mini ? ' mini' : ''}">` + SF.map(([k, n, ic], i) => {
+    const v = o[k], prev = i ? o[SF[i - 1][0]] : null, c = prev ? v / prev * 100 : null, isBn = k === bnStep;
+    return (i ? `<div class="sf-conv${isBn ? ' bad' : ''}">${icon('m_down', mini ? 11 : 13)}${c == null ? '—' : fmt(c, c < 10 ? 1 : 0) + ' %'}${isBn && !mini ? ' <b>— узкое место</b>' : ''}</div>` : '') +
+      `<div class="sf-row${isBn ? ' bn' : ''}"><div class="sf-bar" style="width:${(L(v) * 100).toFixed(1)}%;background:${SF_FILL[i]};color:${i >= 3 ? '#fff' : '#0e3d7e'}">${mini ? '' : icon(ic, 16)}<span class="sf-n">${n}</span><b class="num">${nfmt(v)}</b></div></div>`;
+  }).join('') + '</div>';
+}
+function simpleTiles(o, freq) {
+  const r = romiOf(o), t = [['m_cost', 'Потратили', fmt(o.cost), 'BYN'], ['m_impr', 'Показы', fmt(o.impr), ''], ['m_ctr', 'Кликают', fmtPct(div(o.clicks, o.impr) * 100, 2), 'CTR'],
+    ['m_lead', 'Заявок', nfmt(o.crm), ''], ['m_sold', 'Продаж', nfmt(o.sold), ''], ['m_tag', 'Цена продажи', fmt(div(o.cost, o.sold)), 'BYN'],
+    ['m_revenue', 'Выручка', fmt(o.revenue), 'BYN'], [r != null && r < 0 ? 'm_loss' : 'm_romi', 'Окупаемость', r == null ? '—' : (r > 0 ? '+' : '') + fmt(r) + ' %', r == null ? '' : r > 0 ? 'в плюсе' : 'в минусе', r == null ? '' : r > 0 ? 'good' : 'bad']];
+  if (freq) t.splice(3, 0, ['m_freq', 'Частота', fmt(freq, 1), freq > 2.5 ? 'выгорает' : 'норма', freq > 2.5 ? 'bad' : '']);
+  return t.map(([ic, n, v, u, cls]) => `<div class="stile ${cls || ''}"><span class="st-i">${icon(ic, 18)}</span><div class="st-l">${n}</div><div class="st-v num">${v}${u ? `<span class="st-u">${u}</span>` : ''}</div></div>`).join('');
+}
+function verdictCard(name, o, bn, refName) {
+  const r = romiOf(o), back = div(o.revenue, o.cost);
+  const head = r == null ? 'Пока мало данных для вывода' : r > 0 ? `${esc(name)} окупается` : `${esc(name)} пока в минусе`;
+  return `<div class="verdict ${r == null ? '' : r > 0 ? 'good' : 'bad'}"><span class="vd-i">${icon(r != null && r < 0 ? 'm_loss' : 'm_romi', 20)}</span><div>
+    <div class="vd-h">${head}</div>
+    <div class="vd-t">${back != null ? `1 BYN рекламы приносит ${fmt(back, 1)} BYN выручки. ` : ''}${bn ? `Больше всего теряем на шаге «${bn.st.n}»: ${fmtC(bn.c)} против ${fmtC(bn.co)} у ${refName}.` : 'Явного узкого места нет.'}</div>
+    ${bn ? `<button class="btn sm" data-ask="Почему у «${esc(name)}» узкое место на шаге «${esc(bn.st.n)}» и что сделать?">Что делать?</button>` : ''}</div></div>`;
+}
+function srcCard(x, o, ref, i) {
+  const r = romiOf(o), bn = ref ? fBottleneck(o, ref) : null;
+  return `<button class="src-card" data-i="${i}"><div class="sc-h">${x.k ? logo(x) : `<span class="sc-dot" style="background:${x.color}"></span>`}<b>${esc(x.name)}</b><span class="pill ${r == null ? 'neutral' : r > 0 ? 'ok' : 'no'}">${r == null ? 'нет данных' : r > 0 ? 'окупается' : 'в минусе'}</span></div>
+    ${simpleFunnel(o, bn && bn.r < .9 ? bn.st.k : null, true)}
+    <div class="sc-m"><span>${icon('m_cost', 14)}<b class="num">${fmt(o.cost)}</b> BYN</span><span>${icon('m_sold', 14)}<b class="num">${nfmt(o.sold)}</b> продаж</span><span>${icon('m_tag', 14)}<b class="num">${fmt(div(o.cost, o.sold))}</b> за продажу</span></div>
+    ${bn && bn.r < .9 ? `<div class="sc-bn">${icon('alerts', 13)}Теряем на шаге «${bn.st.n}»</div>` : '<div class="sc-bn ok">Узкого места нет</div>'}
+    <span class="sc-go">Разобрать ${icon('right', 12)}</span></button>`;
+}
+function simpleAll(body, I, SRCS, F) {
+  const list = SRCS.filter(x => x.k !== 'none' && F[x.k].clicks);
+  const per = list.map(x => [x, F[x.k].sold / F[x.k].clicks * 1000]).sort((a, b) => b[1] - a[1]);
+  body.innerHTML = `
+    <div class="verdict"><span class="vd-i">${icon('m_sold', 20)}</span><div><div class="vd-h">Лучше всех до продажи доводит ${esc(per[0][0].name)}</div>
+      <div class="vd-t">${fmt(per[0][1], 2)} продажи на 1 000 кликов. Хуже всех — ${esc(per[per.length - 1][0].name)}: ${fmt(per[per.length - 1][1], 2)}. Нажмите на площадку, чтобы разобрать её до кабинета, кампании и креатива.</div></div></div>
+    <div class="src-cards">${SRCS.filter(x => F[x.k].crm).map(x => srcCard(x, F[x.k], fAdd(SRCS.filter(y => y.k !== x.k && y.k !== 'none').map(y => F[y.k])), x.k)).join('')}</div>`;
+  body.querySelectorAll('.src-card').forEach(b => b.onclick = () => { state.fsrc = b.dataset.i; render(); });
+}
+function dirHome(root) {
+  const I = rangeIdx(), P = prevIdx(), o = srcFunnel(I, {}), po = P ? srcFunnel(P, {}) : null;
+  const perName = (PERIODS.find(p => p[0] === state.period) || [, ''])[1];
+  const SRCS = SOURCES.filter(x => state.site === 'all' || CABS.some(c => c.src === x.k && (c.site === state.site || c.site === 'both')));
+  const F = Object.fromEntries(SRCS.map(x => [x.k, srcFunnel(I, { src: x.k, cab: 'all' })]));
+  const d = (a, b, goodUp) => { if (a == null || !b) return ''; const ch = (a / b - 1) * 100, ok = goodUp ? ch >= 0 : ch <= 0; return Math.abs(ch) < .5 ? '<div class="st-d muted">как раньше</div>' : `<div class="st-d ${ok ? 'up' : 'down'}">${icon(ch >= 0 ? 'tup' : 'tdown', 10)} ${ch > 0 ? '+' : ''}${fmt(ch)} %</div>`; };
+  const T = [['m_cost', 'Потратили', o.cost, po && po.cost, false, 'BYN'], ['m_lead', 'Заявок', o.crm, po && po.crm, true, ''], ['m_sold', 'Продаж', o.sold, po && po.sold, true, ''],
+    ['m_tag', 'Цена продажи', div(o.cost, o.sold), po && div(po.cost, po.sold), false, 'BYN'], ['m_revenue', 'Выручка', o.revenue, po && po.revenue, true, 'BYN']];
+  const al = ALERTS().filter(a => a.sev === 'crit' || a.sev === 'serious').slice(0, 3);
+  const qn = AGENT_QUEUE.filter(q => !(store.get('queueDone', {})[q.id])).length;
+  const bn = fBottleneck(o, po || o);
+  root.insertAdjacentHTML('beforeend', `
+    <h1>Главное за период: ${esc(perName.toLowerCase())}</h1>
+    ${verdictCard('Реклама в целом', o, null, '')}
+    <div class="dir-tiles">${T.map(([ic, n, a, b, up, u]) => `<div class="stile lg"><span class="st-i">${icon(ic, 20)}</span><div class="st-l">${n}</div><div class="st-v num">${nfmt(a)}${u ? `<span class="st-u">${u}</span>` : ''}</div>${d(a, b, up)}</div>`).join('')}</div>
+    <div class="grid dir-g mt">
+      <div class="card"><h2>Путь клиента: от клика до продажи</h2>${simpleFunnel(o, null)}<div class="caveat">Под стрелкой — сколько процентов дошло до следующего шага.</div></div>
+      <div class="card"><h2>Нужно ваше решение</h2>
+        ${al.map(a => `<div class="dir-al ${a.sev}">${icon('alerts', 16)}<span>${esc(a.text)}</span></div>`).join('')}
+        <button class="dir-q" data-go="agent">${icon('agent', 16)}<span><b>${qn}</b> ${qn === 1 ? 'предложение агента ждёт' : 'предложения агента ждут'} вашего «Да»</span>${icon('right', 12)}</button>
+        <button class="dir-q" data-go="weekly">${icon('weekly', 16)}<span>Итоги недели — одна страница</span>${icon('right', 12)}</button></div>
+    </div>
+    <h2 class="sf-h">Площадки <span class="small muted">— нажмите, чтобы разобрать воронку</span></h2>
+    <div class="src-cards">${SRCS.filter(x => F[x.k].crm).map(x => srcCard(x, F[x.k], fAdd(SRCS.filter(y => y.k !== x.k && y.k !== 'none').map(y => F[y.k])), x.k)).join('')}</div>`);
+  bindGo(root);
+  root.querySelectorAll('.src-card').forEach(b => b.onclick = () => { state.fsrc = b.dataset.i; state.fpath = null; go('funnels'); });
+  root.querySelectorAll('[data-ask]').forEach(a => a.onclick = () => window.Agent && Agent.ask(a.dataset.ask));
+}
+PAGES.home = (orig => root => {
+  if (isDir()) return dirHome(root);
+  orig(root);
+  root.querySelectorAll('#kpis .kpi .l').forEach(l => { const m = KPI_ICON.find(([p]) => l.textContent.startsWith(p)); if (m && !l.querySelector('svg')) l.insertAdjacentHTML('afterbegin', icon(m[1], 14)); });
+})(PAGES.home);
+// В режиме директора: короткое меню, без лишних фильтров, таблицы свёрнуты
+renderNav = (orig => () => { orig(); if (isDir()) $('#nav').querySelectorAll('a').forEach(a => { if (!DIR_NAV.includes(a.getAttribute('href').slice(2))) a.style.display = 'none'; }); })(renderNav);
+render = (orig => () => {
+  document.body.classList.toggle('dir', isDir());
+  orig();
+  if (!isDir() || DIR_OWN.includes(state.page)) return;
+  const m = $('#main');
+  m.querySelectorAll('.tbl-wrap').forEach(t => { if (t.closest('details')) return; const d = document.createElement('details'); d.className = 'dir-more'; d.innerHTML = `<summary>${icon('right', 12)}Подробная таблица</summary>`; t.replaceWith(d); d.appendChild(t); });
+})(render);
+document.addEventListener('DOMContentLoaded', () => {
+  const tr = document.querySelector('.top-right');
+  tr.insertAdjacentHTML('afterbegin', `<div class="seg mode-seg" id="modeSeg" role="group" aria-label="Режим показа"><button data-m="1">${icon('m_dir', 14)}Директор</button><button data-m="0">Подробно</button></div>`);
+  const sync = () => tr.querySelectorAll('#modeSeg button').forEach(b => { const on = (b.dataset.m === '1') === isDir(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  sync();
+  tr.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
+    const v = b.dataset.m === '1'; store.set('dir', v);
+    if (v) { state.cab = 'all'; state.mgr = 'all'; state.src = SOURCES.map(x => x.k); state.fview = 'simple'; }
+    sync(); render();
+  });
+});
 
 document.addEventListener('DOMContentLoaded', () => render());
