@@ -148,3 +148,58 @@ const DATA_SOURCES = [
   ['Расшифровка звонков', 'Deepgram + Whisper через Groq', 'ok'],
   ['Модель разбора звонков', 'Не выбрана — без неё нет косяков и советов по свежим звонкам', 'need'],
 ];
+
+// Журнал изменений (выдуманный). У КАЖДОЙ записи — один и тот же набор показателей «до» и «после» (7 дней / 7 дней).
+// sys: площадка (google/yandex/tiktok/meta) или 'site' / 'team'. by: кто поменял. afterDays/afterLeads — сколько данных набралось после.
+const CHANGE_METRICS = [
+  { layer: 'Аудитория', rows: [['impr', 'Показы в день', 0], ['freq', 'Частота', 0]] },
+  { layer: 'Реклама', rows: [['ctr', 'CTR, %', 1, 'pp'], ['cpc', 'Цена клика, BYN', -1], ['cost', 'Расход в день, BYN', 0]] },
+  { layer: 'Креатив', rows: [['crCtr', 'CTR креатива, %', 1, 'pp'], ['crCpl', 'Цена лида креатива, BYN', -1]] },
+  { layer: 'Лендинг', rows: [['bounce', 'Отказы, %', -1, 'pp'], ['avgSec', 'Время на сайте, с', 1], ['quiz', 'Визит → квиз, %', 1, 'pp'], ['phoneToLead', 'Телефон → заявка, %', 1, 'pp']] },
+  { layer: 'Менеджеры', rows: [['clean', 'Чистые, %', 1, 'pp'], ['reach', 'Дозвон, %', 1, 'pp'], ['good', 'Хороший по разговору, %', 1, 'pp']] },
+  { layer: 'Деньги', rows: [['cpl', 'Цена лида, BYN', -1], ['cpq', 'Цена квала, BYN', -1], ['cps', 'Цена продажи, BYN', -1]] },
+];
+const CHANGE_LAYERS = ['Аудитория', 'Реклама', 'Креатив', 'Лендинг', 'Менеджеры', 'Оффер'];
+const CHANGES_LOG = [
+  { id: 14, d: '2026-12-08', sys: 'site', by: 'мы', layer: 'Оффер', where: 'Оба сайта · все лендинги и магазин', was: 'Платёж по разным формулам', now: 'Одна формула: 17,5 % / 60 мес', expect: 'Меньше «ждал 45 — назвали 89», выше доля хороших по разговору',
+    afterDays: 3, afterLeads: 118,
+    b: { impr: null, freq: null, ctr: null, cpc: null, cost: 362, crCtr: null, crCpl: null, bounce: 41.2, avgSec: 74, quiz: 17.8, phoneToLead: 19.6, clean: 73.5, reach: 74.1, good: 21.0, cpl: 10.9, cpq: 141, cps: 702 },
+    a: { impr: null, freq: null, ctr: null, cpc: null, cost: 371, crCtr: null, crCpl: null, bounce: 40.5, avgSec: 77, quiz: 18.1, phoneToLead: 20.4, clean: 74.0, reach: 73.6, good: 24.5, cpl: 10.6, cpq: 128, cps: null } },
+  { id: 13, d: '2026-12-08', sys: 'meta', by: 'мы', layer: 'Лендинг', cab: 'm1', where: 'Facebook + TikTok · одна страница /<категория>-soc/', was: 'Отдельные -tt и -fb, 2 вопроса', now: 'Одна страница, источник по меткам', expect: 'Не хуже по заявкам, проще поддерживать',
+    afterDays: 3, afterLeads: 22,
+    b: { impr: 9800, freq: 1.9, ctr: 1.32, cpc: 0.33, cost: 43, crCtr: null, crCpl: null, bounce: 38.0, avgSec: 52, quiz: 18.4, phoneToLead: 29.1, clean: 96.0, reach: 63.0, good: 18.0, cpl: 7.1, cpq: 118, cps: null },
+    a: { impr: 10100, freq: 2.0, ctr: 1.29, cpc: 0.34, cost: 44, crCtr: null, crCpl: null, bounce: 36.9, avgSec: 55, quiz: 18.9, phoneToLead: 30.2, clean: 97.0, reach: 61.0, good: 19.0, cpl: 6.9, cpq: null, cps: null } },
+  { id: 12, d: '2026-11-28', sys: 'tiktok', by: 'мы', layer: 'Креатив', cab: 't1', where: 'TikTok · BEGiMOT.TT · Трициклы · Видео', was: 'Ролик «Обзор трицикла» 15 с', now: 'Ролик «Трицикл в деле» 9 с, динамичный монтаж', expect: 'CTR выше, цена лида ниже',
+    afterDays: 13, afterLeads: 164,
+    b: { impr: 31000, freq: 1.6, ctr: 0.92, cpc: 0.21, cost: 34, crCtr: 0.88, crCpl: 3.9, bounce: 58.0, avgSec: 31, quiz: 9.1, phoneToLead: 34.0, clean: 49.0, reach: 72.0, good: 11.0, cpl: 3.8, cpq: 210, cps: null },
+    a: { impr: 36500, freq: 1.7, ctr: 1.29, cpc: 0.16, cost: 35, crCtr: 1.31, crCpl: 3.1, bounce: 61.0, avgSec: 27, quiz: 8.7, phoneToLead: 36.0, clean: 34.0, reach: 70.0, good: 8.0, cpl: 3.0, cpq: 268, cps: null } },
+  { id: 11, d: '2026-11-26', sys: 'yandex', by: 'агент, по «Да»', layer: 'Реклама', cab: 'y1', where: 'Яндекс Директ · begimot-2025 · РСЯ ПК', was: 'Бюджет 30 BYN/день', now: 'Бюджет 40 BYN/день (+33 %)', expect: 'Больше квалов при той же цене',
+    afterDays: 15, afterLeads: 212,
+    b: { impr: 52000, freq: 2.2, ctr: 0.61, cpc: 0.29, cost: 30, crCtr: null, crCpl: null, bounce: 33.0, avgSec: 88, quiz: 15.2, phoneToLead: 15.4, clean: 88.0, reach: 85.0, good: 24.0, cpl: 7.9, cpq: 66, cps: 410 },
+    a: { impr: 69000, freq: 2.4, ctr: 0.58, cpc: 0.31, cost: 40, crCtr: null, crCpl: null, bounce: 34.0, avgSec: 86, quiz: 15.0, phoneToLead: 15.1, clean: 87.0, reach: 85.0, good: 23.0, cpl: 8.4, cpq: 69, cps: 430 } },
+  { id: 10, d: '2026-11-24', sys: 'google', by: 'агент, по «Да»', layer: 'Аудитория', cab: 'g1', where: 'Google · GG-BEGiMOT · PMax ПК и ноутбуки', was: 'Сигналы: только ремаркетинг', now: '+ сигналы «геймеры», «покупка ПК в рассрочку»', expect: 'Цена квала ниже',
+    afterDays: 17, afterLeads: 301,
+    b: { impr: 44000, freq: 2.8, ctr: 0.84, cpc: 0.44, cost: 40, crCtr: null, crCpl: null, bounce: 37.0, avgSec: 92, quiz: 19.5, phoneToLead: 16.0, clean: 79.0, reach: 79.0, good: 22.0, cpl: 9.6, cpq: 92, cps: 520 },
+    a: { impr: 51000, freq: 2.5, ctr: 0.97, cpc: 0.41, cost: 40, crCtr: null, crCpl: null, bounce: 35.0, avgSec: 97, quiz: 20.6, phoneToLead: 16.8, clean: 84.0, reach: 80.0, good: 27.0, cpl: 8.7, cpq: 74, cps: 455 } },
+  { id: 9, d: '2026-11-21', sys: 'team', by: 'РОП', layer: 'Менеджеры', where: 'Отдел продаж · скрипт', was: 'Платёж называют в конце', now: 'Платёж в месяц — в первую минуту разговора', expect: 'Больше хороших по разговору, меньше «подумаю»',
+    afterDays: 20, afterLeads: 590,
+    b: { impr: null, freq: null, ctr: null, cpc: null, cost: null, crCtr: null, crCpl: null, bounce: null, avgSec: null, quiz: null, phoneToLead: null, clean: 72.0, reach: 74.0, good: 19.0, cpl: 10.8, cpq: 156, cps: 760 },
+    a: { impr: null, freq: null, ctr: null, cpc: null, cost: null, crCtr: null, crCpl: null, bounce: null, avgSec: null, quiz: null, phoneToLead: null, clean: 73.0, reach: 75.0, good: 25.0, cpl: 10.7, cpq: 133, cps: 690 } },
+  { id: 8, d: '2026-11-19', sys: 'site', by: 'мы', layer: 'Лендинг', where: 'begimotti.by · /motoblok · квиз', was: 'Квиз 6 шагов', now: 'Квиз 5 шагов, телефон — на 4-м', expect: 'Больше дошедших до телефона',
+    afterDays: 22, afterLeads: 260,
+    b: { impr: null, freq: null, ctr: null, cpc: null, cost: 118, crCtr: null, crCpl: null, bounce: 39.0, avgSec: 81, quiz: 16.0, phoneToLead: 14.2, clean: 81.0, reach: 80.0, good: 21.0, cpl: 10.2, cpq: 128, cps: 640 },
+    a: { impr: null, freq: null, ctr: null, cpc: null, cost: 121, crCtr: null, crCpl: null, bounce: 38.0, avgSec: 76, quiz: 16.4, phoneToLead: 18.9, clean: 80.0, reach: 80.0, good: 21.0, cpl: 8.6, cpq: 109, cps: 575 } },
+  { id: 7, d: '2026-11-18', sys: 'google', by: 'не мы', layer: 'Реклама', cab: 'g2', where: 'Google · begimotti.by · PMax Мотоблоки', was: 'Рекомендации — вручную', now: 'Google сам применил «расширить запросы»', expect: '— (найдено в истории изменений кабинета)',
+    afterDays: 23, afterLeads: 233,
+    b: { impr: 38000, freq: 2.1, ctr: 0.95, cpc: 0.37, cost: 34, crCtr: null, crCpl: null, bounce: 36.0, avgSec: 85, quiz: 21.0, phoneToLead: 16.5, clean: 84.0, reach: 80.0, good: 23.0, cpl: 8.8, cpq: 95, cps: 505 },
+    a: { impr: 47000, freq: 2.0, ctr: 0.81, cpc: 0.33, cost: 35, crCtr: null, crCpl: null, bounce: 44.0, avgSec: 69, quiz: 17.5, phoneToLead: 15.8, clean: 75.0, reach: 79.0, good: 18.0, cpl: 9.4, cpq: 121, cps: 610 } },
+  { id: 6, d: '2026-11-17', sys: 'meta', by: 'мы', layer: 'Креатив', cab: 'm1', where: 'Facebook · WG-S-P6 · Мотоблоки · Лиды', was: 'Одно фото мотоблока', now: 'Карусель 3 карточки: мотоблок, навесное, платёж', expect: 'CTR выше',
+    afterDays: 24, afterLeads: 188,
+    b: { impr: 9500, freq: 1.8, ctr: 1.21, cpc: 0.35, cost: 42, crCtr: 1.18, crCpl: 7.4, bounce: 39.0, avgSec: 50, quiz: 18.0, phoneToLead: 29.5, clean: 96.0, reach: 62.0, good: 17.0, cpl: 7.3, cpq: 121, cps: 640 },
+    a: { impr: 9700, freq: 1.9, ctr: 1.27, cpc: 0.34, cost: 43, crCtr: 1.26, crCpl: 7.1, bounce: 38.5, avgSec: 51, quiz: 18.2, phoneToLead: 29.0, clean: 96.0, reach: 62.0, good: 17.0, cpl: 7.1, cpq: 116, cps: 630 } },
+];
+// Где действует изменение (для правила «смешано»): сайт, товар; wide — на всё сразу.
+const CH_EXTRA = { 14: { site: 'both', product: 'all', wide: true }, 13: { site: 'both', product: 'all' }, 12: { site: 'begimotti', product: 'Трициклы' }, 11: { site: 'epictechno', product: 'ПК', d: '2026-12-01', afterDays: 10, afterLeads: 96 },
+  10: { site: 'epictechno', product: 'ПК' }, 9: { site: 'both', product: 'all', d: '2026-11-02', afterDays: 39 }, 8: { site: 'begimotti', product: 'Мотоблоки' }, 7: { site: 'begimotti', product: 'Мотоблоки' },
+  6: { site: 'begimotti', product: 'Мотоблоки', d: '2026-11-10', afterDays: 31 } };
+CHANGES_LOG.forEach(c => Object.assign(c, CH_EXTRA[c.id] || {}));

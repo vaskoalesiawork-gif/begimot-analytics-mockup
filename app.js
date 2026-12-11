@@ -20,6 +20,7 @@ const ICONS = {
   messengers: '<path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.5 8.5 0 1 1 21 11.5z"/>',
   plan: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   alerts: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  changes: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
   settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
@@ -89,7 +90,7 @@ function sum(key, idx, ex = {}) {
 /* ---------- Каркас ---------- */
 const NAV = [
   ['home', 'Главная'], ['cabinets', 'Кабинеты'], ['managers', 'Менеджеры'], ['talks', 'Разговоры и скрипт'],
-  ['messengers', 'Мессенджеры и задачи'], ['plan', 'План / факт'], ['alerts', 'Тревоги'], 'sep', ['settings', 'Настройки'],
+  ['messengers', 'Мессенджеры и задачи'], ['plan', 'План / факт'], ['changes', 'Изменения'], ['alerts', 'Тревоги'], 'sep', ['settings', 'Настройки'],
 ];
 function renderNav() {
   $('#nav').innerHTML = NAV.map(n => n === 'sep' ? '<div class="sep"></div>' :
@@ -128,6 +129,22 @@ Chart.defaults.plugins.tooltip.backgroundColor = '#1f2329';
 Chart.defaults.plugins.tooltip.padding = 8;
 Chart.defaults.plugins.tooltip.boxPadding = 4;
 const gridColor = 'rgba(0,0,0,.06)';
+// Метки изменений из журнала: пунктир по дате + номер записи
+Chart.register({ id: 'chMarks', afterDatasetsDraw(c, a, o) {
+  const list = o && o.list; if (!list || !list.length) return;
+  const { ctx, chartArea: ar, scales: { x } } = c, byI = {};
+  list.forEach(m => { const i = c.data.labels.indexOf(m.label); if (i >= 0) (byI[i] = byI[i] || []).push(m.id); });
+  ctx.save(); ctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
+  const rowEnd = [-1e9, -1e9];
+  for (const [i, ids] of Object.entries(byI)) {
+    const px = x.getPixelForValue(+i), txt = '№' + ids.join(', '), w = ctx.measureText(txt).width;
+    const row = px - w / 2 > rowEnd[0] + 4 ? 0 : 1; rowEnd[row] = px + w / 2;
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = '#6c6a65'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, ar.top + 4 - row * 13); ctx.lineTo(px, ar.bottom); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = '#191919'; ctx.fillText(txt, px, ar.top - 4 - row * 13);
+  }
+  ctx.restore();
+} });
 
 function render() {
   charts.forEach(c => c.destroy()); charts = [];
@@ -265,12 +282,15 @@ PAGES.home = root => {
   } else {
     chart($('#ch'), { type: 'bar', data: { labels: G.map(g => g.k), datasets: ds }, options: {
       responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, state.mode === 'p' ? 1 : 0)}${state.mode === 'p' ? ' %' : ''}`, footer: items => state.mode === 'n' && items.length > 1 ? 'Всего: ' + fmt(items.reduce((s, x) => s + (x.parsed.y || 0), 0)) : '' } } },
+      layout: { padding: { top: 28 } },
+      plugins: { chMarks: { list: state.grp === 'day' ? changeMarks() : [] }, legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, state.mode === 'p' ? 1 : 0)}${state.mode === 'p' ? ' %' : ''}`, footer: items => state.mode === 'n' && items.length > 1 ? 'Всего: ' + fmt(items.reduce((s, x) => s + (x.parsed.y || 0), 0)) : '' } } },
       scales: { x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true } }, y: { stacked: state.mode === 'n', grid: { color: gridColor }, border: { display: false }, ticks: { callback: x => fmt(x) } } },
     } });
     $('#leg').innerHTML = state.mode === 'n' ? ds.map(d => `<span><i style="background:${d.backgroundColor}"></i>${d.label}</span>`).join('') : `<span>Доля «${NAME[cur]}» от «${NAME[p]}»</span>`;
   }
-  $('#chCav').textContent = ['qs', 'contacts'].includes(cur) ? 'Шаги квиза собираются с 19.11 — раньше «нет данных», а не ноль.' : (cur === 'cost' ? 'Google и TikTok — из USD по курсу 3,1 (допущение).' : '');
+  $('#chCav').innerHTML = (['qs', 'contacts'].includes(cur) ? 'Шаги квиза собираются с 19.11 — раньше «нет данных», а не ноль. ' : (cur === 'cost' ? 'Google и TikTok — из USD по курсу 3,1 (допущение). ' : ''))
+    + (state.grp === 'day' && changeMarks().length ? 'Пунктир — изменения из журнала (<a data-go="changes">раздел «Изменения»</a>).' : '');
+  bindGo($('#chCav'));
 
   // Разрез
   const CUTS = ['Источник', 'Кабинет', 'Менеджер', 'Товар', 'Устройство'];
@@ -539,6 +559,164 @@ PAGES.plan = root => {
     const pl = getPlan(); const v = Math.max(0, +i.value.replace(/\s/g, '').replace(',', '.') || 0); pl[i.dataset.kind][i.dataset.id][i.dataset.k] = v; setPlan(pl); render();
   });
 };
+
+/* ---------- Изменения: журнал + одинаковый анализ ---------- */
+const CH_SYS = { site: { name: 'Сайт', mono: 'С', brand: '#5b6472' }, team: { name: 'Отдел продаж', mono: 'О', brand: '#7a5c99' } };
+const chSys = c => SRC[c.sys] || CH_SYS[c.sys];
+const chAll = () => [...CHANGES_LOG, ...store.get('changesAdded', [])].sort((a, b) => b.id - a.id);
+const dayDiff = (a, b) => Math.abs((new Date(a) - new Date(b)) / 864e5);
+const ddmm = d => d.slice(8) + '.' + d.slice(5, 7);
+const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+function changeMarks() {
+  return chAll().filter(c => state.site === 'all' || c.site === 'both' || c.site === state.site).map(c => ({ id: c.id, label: ddmm(c.d) }));
+}
+const CH_MIN = { days: 7, leads: 30, same: 5 };
+function chVerdict(c) {
+  if (!c.a || c.afterDays < CH_MIN.days || c.afterLeads < CH_MIN.leads)
+    return { v: 'early', why: `после изменения ${c.afterDays || 0} дн. и ${c.afterLeads || 0} заявок — нужно ${CH_MIN.days} дней и ${CH_MIN.leads} заявок` };
+  const k = c.a.cpq != null && c.b.cpq != null ? 'cpq' : 'cpl', d = (c.a[k] - c.b[k]) / c.b[k] * 100;
+  const nm = k === 'cpq' ? 'цена квала' : 'цена лида';
+  if (Math.abs(d) < CH_MIN.same) return { v: 'same', k, d, why: `${nm} ${fmt(d, 1)} % — в пределах ±${CH_MIN.same} %` };
+  return { v: d < 0 ? 'better' : 'worse', k, d, why: `${nm} ${d > 0 ? '+' : ''}${fmt(d, 1)} %` };
+}
+const VERD = { better: ['Лучше', 'ok', 'tup'], worse: ['Хуже', 'no', 'tdown'], same: ['Без изменений', 'neutral', 'right'], early: ['Рано судить', 'need', 'changes'] };
+const verdPill = v => `<span class="pill ${VERD[v][1]}">${icon(VERD[v][2], 12)}${VERD[v][0]}</span>`;
+function chMixed(c, all) {
+  return all.filter(o => o.id !== c.id && dayDiff(o.d, c.d) < 7 && (o.wide || c.wide ||
+    ((o.site === 'both' || c.site === 'both' || o.site === c.site) && (o.product === 'all' || c.product === 'all' || o.product === c.product)))).map(o => o.id);
+}
+const MDEF = {}; CHANGE_METRICS.forEach(L => L.rows.forEach(([k, n, dir, u]) => MDEF[k] = { n, dir, u, layer: L.layer }));
+function mDelta(c, k) {
+  const b = c.b && c.b[k], a = c.a && c.a[k], m = MDEF[k];
+  if (b == null || a == null) return null;
+  const pp = m.u === 'pp', ch = pp ? a - b : (a - b) / b * 100, big = pp ? Math.abs(ch) >= 1 || Math.abs(a - b) / Math.abs(b) >= .1 : Math.abs(ch) >= 5;
+  const good = m.dir === 0 || !big ? null : (ch > 0) === (m.dir > 0);
+  return { b, a, ch, txt: (ch > 0 ? '+' : '') + fmt(ch, 1) + (pp ? ' п.п.' : ' %'), cls: good == null ? 'muted' : good ? 'up' : 'down', big };
+}
+function chConclusion(c, V) {
+  if (V.v === 'early') return 'Карточка закроется сама, когда наберётся ' + CH_MIN.days + ' дней и ' + CH_MIN.leads + ' заявок.';
+  const rel = d => Math.abs(d.a - d.b) / Math.max(Math.abs(d.b), 1e-9);
+  const ms = Object.keys(MDEF).filter(k => MDEF[k].layer !== 'Деньги' && MDEF[k].dir !== 0).map(k => [k, mDelta(c, k)]).filter(x => x[1] && x[1].big);
+  const top = cls => ms.filter(x => x[1].cls === cls).sort((x, y) => rel(y[1]) - rel(x[1]))[0];
+  const nm = ([k, d]) => `${MDEF[k].n.replace(/, .*$/, '')} ${d.txt}`;
+  const up = top('up'), dn = top('down');
+  const mv = up && dn ? `${nm(up)}, но ${nm(dn).toLowerCase()}` : up ? nm(up) : dn ? nm(dn) : '';
+  const money = `${V.k === 'cpq' ? 'цена квала' : 'цена лида'} ${fmt(c.b[V.k])} → ${fmt(c.a[V.k])} BYN`;
+  if (V.v === 'same') return `${mv ? mv + '; при этом ' : ''}${money} — по деньгам без изменений.`;
+  return `${mv ? mv + ' → ' : ''}${money}: ${V.v === 'better' ? 'лучше' : 'хуже'} по деньгам.`;
+}
+PAGES.changes = root => {
+  const all = chAll(), f = state.chFilter || 'all', lay = state.chLayer || 'all';
+  const V = Object.fromEntries(all.map(c => [c.id, chVerdict(c)]));
+  const cnt = v => all.filter(c => V[c.id].v === v).length;
+  const list = all.filter(c => (f === 'all' || V[c.id].v === f) && (lay === 'all' || c.layer === lay));
+  const main = [['cpl', 'Цена лида'], ['clean', 'Чистые'], ['cpq', 'Цена квала']];
+  root.insertAdjacentHTML('beforeend', `
+    <h1>Изменения</h1>
+    <p class="sub">Каждая правка в рекламе, на сайте или в отделе продаж — запись в журнале. Анализ всегда одинаковый: 7 дней до против 7 дней после, один набор показателей, вердикт по правилам.</p>
+    <div class="kpis ch-sum">${['better', 'worse', 'same', 'early'].map(v => `<div class="kpi ch-f ${f === v ? 'on' : ''}" data-f="${v}" tabindex="0" role="button" aria-pressed="${f === v}"><div class="l">${VERD[v][0]}</div><div class="v">${cnt(v)}</div><div class="small muted">${v === 'early' ? 'данных ещё мало' : v === 'same' ? 'в пределах ±5 %' : 'по цене квала'}</div></div>`).join('')}</div>
+    <div class="card">
+      <div class="ch-bar"><div class="seg" id="chLay">${['all', ...CHANGE_LAYERS].map(l => `<button data-l="${l}" class="${lay === l ? 'on' : ''}">${l === 'all' ? 'Все слои' : l}</button>`).join('')}</div>
+        ${f !== 'all' ? `<button class="btn ghost sm" id="chAllF">Показать все</button>` : ''}<span class="grow"></span><button class="btn sm primary" id="chAdd">Записать изменение</button></div>
+      <div id="chForm"></div>
+      <div class="ch-list">${list.length ? list.map(c => {
+        const s = chSys(c), v = V[c.id], mx = chMixed(c, all);
+        return `<div class="ch-row ${state.chOpen === c.id ? 'open' : ''}" data-id="${c.id}" tabindex="0" role="button" aria-expanded="${state.chOpen === c.id}">
+          <span class="ch-id">№${c.id}<span class="small muted">${ddmm(c.d)}</span></span>
+          <span class="ch-what">${logo(s)}<span><b>${esc(c.where)}</b><span class="small muted">${esc(c.was)} → ${esc(c.now)}</span></span></span>
+          <span class="ch-layer"><span class="pill neutral">${c.layer}</span>${mx.length ? `<span class="pill need" title="В те же 7 дней было другое изменение там же">смешано с №${mx.join(', ')}</span>` : ''}</span>
+          <span class="ch-m">${main.map(([k, n]) => { const d = mDelta(c, k); return `<span><span class="small muted">${n}</span><b class="num">${d ? (MDEF[k].u === 'pp' ? fmt(d.a, 0) + ' %' : fmt(d.a)) : '—'}</b><span class="small ${d ? d.cls : 'muted'}">${d ? d.txt : ''}</span></span>`; }).join('')}</span>
+          <span class="ch-v">${verdPill(v.v)}</span>
+        </div>${state.chOpen === c.id ? chCard(c, v, mx) : ''}`;
+      }).join('') : '<div class="empty">Нет изменений с такими условиями.</div>'}</div>
+    </div>
+    <div class="grid g2 mt">
+      <div class="card"><h2>Правила анализа — одинаковые для всех записей</h2>
+        <ol class="ch-rules">
+          <li><b>Любая правка — запись в журнале.</b> Наша, агента (после «Да») или чужая: раз в день агент сверяет историю изменений Google и Яндекса с журналом и дописывает то, чего нет, с пометкой «не мы».</li>
+          <li><b>Один набор показателей.</b> Аудитория, реклама, креатив, лендинг, менеджеры, деньги — всегда те же ${Object.keys(MDEF).length} цифр, ничего не выбирается вручную.</li>
+          <li><b>Одно сравнение.</b> 7 дней до против 7 дней после, доли, а не штуки, лиды одного возраста.</li>
+          <li><b>Вердикт по цене квала</b> (если квалов ещё нет — по цене лида): ±${CH_MIN.same} % — «без изменений»; меньше ${CH_MIN.days} дней или ${CH_MIN.leads} заявок — «рано судить».</li>
+          <li><b>Одна правка за раз.</b> Если в те же 7 дней там же была другая, карточка помечается «смешано» — вывод ненадёжен.</li>
+        </ol></div>
+      <div class="card"><h2>База сверки <span class="pill need">шаблон — включим после одобрения</span></h2>
+        <p class="small" style="margin:0 0 6px"><b>Журнал — файл <code>changes.md</code>.</b> Только дописывается: старые записи не правятся и не удаляются, ошибка исправляется новой записью «Поправка к №N». У каждой записи — отпечаток предыдущей (<code>hash</code>), поэтому тихую правку задним числом видно сразу.</p>
+        <pre class="code">${esc(`## №12 · 2026-11-28 · TikTok · BEGiMOT.TT · Креатив
+- Где: Трициклы · Видео
+- Было: ролик «Обзор трицикла» 15 с
+- Стало: ролик «Трицикл в деле» 9 с
+- Ждём: CTR выше, цена лида ниже
+- Кто: мы
+- hash: 9c1e…  prev: 4a07…`)}</pre>
+        <p class="small" style="margin:10px 0 6px"><b>Индекс — SQL-база <code>changes.db</code>.</b> Собирается из журнала для быстрых запросов дашборда и агента. Главный — журнал: если расходятся, база пересобирается из него.</p>
+        <details><summary class="small">Схема и индексы</summary><pre class="code">${esc(`CREATE TABLE change (
+  id INTEGER PRIMARY KEY, d TEXT NOT NULL,
+  sys TEXT, cab TEXT, campaign TEXT, layer TEXT,
+  site TEXT, product TEXT, was TEXT, now TEXT,
+  expect TEXT, by TEXT, fix_of INTEGER,
+  md_line INTEGER, hash TEXT UNIQUE, prev_hash TEXT);
+CREATE TABLE change_metric (change_id INTEGER, metric TEXT,
+  before REAL, after REAL, PRIMARY KEY (change_id, metric));
+CREATE TABLE verdict (change_id INTEGER, checked_at TEXT,
+  verdict TEXT, mixed_with TEXT, note TEXT);
+CREATE INDEX ix_change_d     ON change (d);
+CREATE INDEX ix_change_cab   ON change (cab, d);
+CREATE INDEX ix_change_layer ON change (layer, d);
+CREATE INDEX ix_change_scope ON change (site, product, d);
+CREATE TRIGGER change_no_update BEFORE UPDATE ON change
+  BEGIN SELECT RAISE(ABORT, 'журнал только дописывается'); END;
+CREATE TRIGGER change_no_delete BEFORE DELETE ON change
+  BEGIN SELECT RAISE(ABORT, 'журнал только дописывается'); END;`)}</pre></details>
+      </div>
+    </div>`);
+  root.querySelectorAll('.ch-f').forEach(el => el.onclick = () => { state.chFilter = f === el.dataset.f ? 'all' : el.dataset.f; render(); });
+  root.querySelectorAll('#chLay button').forEach(b => b.onclick = () => { state.chLayer = b.dataset.l; render(); });
+  const allF = $('#chAllF'); if (allF) allF.onclick = () => { state.chFilter = 'all'; render(); };
+  root.querySelectorAll('.ch-row').forEach(el => el.onclick = () => { const id = +el.dataset.id; state.chOpen = state.chOpen === id ? null : id; render(); });
+  $('#chAdd').onclick = () => {
+    const sysOpt = [...SOURCES.filter(x => x.k !== 'none').map(x => [x.k, x.name]), ['site', 'Сайт'], ['team', 'Отдел продаж']];
+    $('#chForm').innerHTML = `<div class="ch-new">
+      <div class="form-row"><span>Слой</span><select id="nLayer">${CHANGE_LAYERS.map(l => `<option>${l}</option>`).join('')}</select></div>
+      <div class="form-row"><span>Где</span><select id="nSys">${sysOpt.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
+      <div class="form-row"><span>Кабинет, кампания или страница</span><input id="nWhere" placeholder="TikTok · BEGiMOT.TT · Трициклы"></div>
+      <div class="form-row"><span>Было</span><input id="nWas"></div>
+      <div class="form-row"><span>Стало</span><input id="nNow"></div>
+      <div class="form-row"><span>Чего ждём</span><input id="nExp" placeholder="CTR выше, цена квала не выше"></div>
+      <div class="acts"><button class="btn sm good" id="nSave">Записать</button><button class="btn sm ghost" id="nCancel">Отмена</button>
+        <span class="small muted">Запись нельзя изменить или удалить — только новая «Поправка к №N». В макете сохраняется в этом браузере.</span></div></div>`;
+    $('#nCancel').onclick = () => { $('#chForm').innerHTML = ''; };
+    $('#nSave').onclick = () => {
+      const where = $('#nWhere').value.trim(), was = $('#nWas').value.trim(), now = $('#nNow').value.trim();
+      if (!where || !now) { $('#nWhere').focus(); $('#nWhere').setAttribute('aria-invalid', !where); return; }
+      const added = store.get('changesAdded', []), id = Math.max(...chAll().map(c => c.id)) + 1;
+      added.push({ id, d: DAYS[DAYS.length - 1] === '2026-12-10' ? '2026-12-11' : DAYS[DAYS.length - 1], sys: $('#nSys').value, by: 'вы (макет)', layer: $('#nLayer').value, where, was: was || '—', now, expect: $('#nExp').value.trim() || '—', afterDays: 0, afterLeads: 0, site: 'both', product: 'all' });
+      store.set('changesAdded', added); state.chOpen = id; state.chFilter = 'all'; state.chLayer = 'all'; render();
+    };
+    $('#nWhere').focus();
+  };
+  root.querySelectorAll('[data-ask]').forEach(a => a.onclick = e => { e.stopPropagation(); window.Agent && Agent.ask(a.dataset.ask); });
+  root.querySelectorAll('.ch-card [data-go]').forEach(a => a.onclick = e => { e.stopPropagation(); go(a.dataset.go); });
+};
+function chCard(c, V, mx) {
+  const rows = CHANGE_METRICS.map(L => {
+    const r = L.rows.map(([k, n]) => [k, n, mDelta(c, k)]).filter(x => x[2]);
+    return r.length ? `<tr class="lay"><td colspan="4">${L.layer}</td></tr>` + r.map(([k, n, d]) => `<tr><td>${n}</td><td>${fmt(d.b, MDEF[k].u === 'pp' || d.b < 10 ? 1 : 0)}</td><td>${fmt(d.a, MDEF[k].u === 'pp' || d.a < 10 ? 1 : 0)}</td><td class="${d.cls}">${d.txt}</td></tr>`).join('') : '';
+  }).join('');
+  const s = chSys(c);
+  return `<div class="ch-card">
+    <div class="ch-card-l">${rows ? `<table><thead><tr><th>Показатель</th><th>7 дней до</th><th>7 дней после</th><th>Изменение</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="caveat">Окно: ${ddmm(addDays(c.d, -7))}–${ddmm(addDays(c.d, -1))} против ${ddmm(c.d)}–${ddmm(addDays(c.d, 6))}. Пустые строки — к этой правке не относятся.</div>` : `<div class="empty">Цифр ещё нет: окно «после» начнётся с ${ddmm(c.d)}.</div>`}</div>
+    <div class="ch-card-r">
+      <div class="form-row"><span>Кто</span><b>${esc(c.by)}</b></div>
+      <div class="form-row"><span>Где</span><b>${logo(s)} ${esc(c.where)}</b></div>
+      <div class="form-row"><span>Ждали</span><b>${esc(c.expect)}</b></div>
+      <div class="form-row"><span>Вердикт</span><b>${verdPill(V.v)}</b></div>
+      <div class="small muted" style="margin:4px 0 8px">Правило: ${esc(V.why)}.</div>
+      ${mx.length ? `<div class="notice warn small">В те же 7 дней там же было изменение №${mx.join(', №')} — результат смешан, вывод ненадёжен.</div>` : ''}
+      <div class="ch-concl">${icon('terminal', 14)}<span>${esc(chConclusion(c, V))}</span></div>
+      <div class="acts" style="margin-top:10px"><button class="btn sm" data-ask="Что дало изменение №${c.id}?">Спросить агента</button>${SRC[c.sys] ? `<button class="btn sm ghost" data-go="cabinets">Кабинеты</button>` : ''}</div>
+    </div></div>`;
+}
 
 /* ---------- Тревоги ---------- */
 PAGES.alerts = root => {

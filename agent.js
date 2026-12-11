@@ -19,6 +19,8 @@
       q: ['Где медленнее всего отвечаем в чатах?', 'У кого больше просроченных задач?', 'Кто из менеджеров хуже по скрипту?'] }),
     plan: () => ({ t: 'Вы в разделе <b>«План / факт»</b>. Посчитаю прогноз на конец месяца и поменяю план по вашей команде (после «Да»).',
       q: ['Успеваем по плану?', 'План на декабрь: Менеджер 3 — 8 продаж', 'Кто отстаёт от плана?', 'Какой кабинет самый дорогой по квалу?'] }),
+    changes: () => ({ t: 'Вы в разделе <b>«Изменения»</b>. Скажу, какие правки сработали, разберу любую по номеру и помогу записать новую — анализ всегда по одним правилам.',
+      q: ['Какие изменения сработали?', 'Что дало изменение №12?', 'Где результат смешан?', 'Записать изменение'] }),
     alerts: () => ({ t: 'Вы в разделе <b>«Тревоги»</b>. Объясню причину любой тревоги и что сделать первым.',
       q: ['Что делать сегодня?', 'Кто из менеджеров медленнее звонит?', 'Как смотреть баланс Яндекса?'] }),
     settings: () => ({ t: 'Вы в <b>«Настройках»</b>. Подскажу, как подключить агента и недостающие источники данных.',
@@ -68,6 +70,34 @@
     const t = raw.toLowerCase().replace(/ё/g, 'е');
     const I = rangeIdx(), P = prevIdx();
 
+    // 0. Изменения: журнал, вердикты, запись
+    const chN = t.match(/(?:№|номер|изменени[ея]\s*)\s*(\d{1,3})/);
+    if (chN || /изменени|сработал|смешан|журнал|сверк|правк[аи] (дал|сработ)/.test(t)) {
+      const all = chAll();
+      if (/записат|добав|внест/.test(t)) {
+        return { steps: ['открываю форму записи'], html: `<p>Открыл форму в разделе «Изменения». Нужно: слой, где, было → стало, чего ждём. Цифры «до» агент подставит сам, «после» — через 7 дней.</p><p class="small muted">Запись потом не правится — только «Поправка к №N».</p>`,
+          after: () => { state.chFilter = 'all'; window.App.go('changes'); setTimeout(() => { const b = document.getElementById('chAdd'); b && b.click(); }, 60); } };
+      }
+      if (chN) {
+        const c = all.find(x => x.id === +chN[1]);
+        if (!c) return { steps: ['ищу в журнале'], html: `<p>Записи №${esc(chN[1])} в журнале нет. Последняя — №${all[0].id}.</p>` };
+        const V = chVerdict(c), mx = chMixed(c, all);
+        const rows = [['cpl', 'Цена лида'], ['clean', 'Чистые'], ['cpq', 'Цена квала'], ['ctr', 'CTR'], ['bounce', 'Отказы']].map(([k, n]) => [k, n, mDelta(c, k)]).filter(x => x[2]).map(([k, n, d]) => [n, fmt(d.b, 1), fmt(d.a, 1), `<span class="${d.cls}">${d.txt}</span>`]);
+        return { steps: ['читаю запись в журнале', 'считаю 7 дней до и 7 после по общему набору'], sql: `SELECT metric, before, after FROM change_metric WHERE change_id = ${c.id};`,
+          html: `<p><b>№${c.id}</b> · ${esc(c.where)}<br><span class="small muted">${esc(c.was)} → ${esc(c.now)}</span></p><p>${verdPill(V.v)} ${esc(chConclusion(c, V))}</p>${rows.length ? tbl(['', 'До', 'После', 'Изм.'], rows) : ''}${mx.length ? `<p class="small">Внимание: смешано с №${mx.join(', №')}.</p>` : ''}<div class="acts">${btn('Открыть карточку', '', 'o')}</div>`,
+          after: d => bindActs(d, { o: () => { state.chOpen = c.id; state.chFilter = 'all'; state.chLayer = 'all'; window.App.go('changes'); window.App.render(); } }) };
+      }
+      if (/смешан/.test(t)) {
+        const m = all.map(c => [c, chMixed(c, all)]).filter(x => x[1].length);
+        return { steps: ['ищу изменения, которые попали в одно окно'], html: `<p>Результат смешан у ${m.length} записей — там в те же 7 дней было другое изменение:</p>${tbl(['№', 'Где', 'С чем'], m.map(([c, x]) => ['№' + c.id, esc(c.where.split(' · ').slice(0, 2).join(' · ')), '№' + x.join(', №')]))}<p class="small muted">Совет: одна правка на кампанию за раз — иначе непонятно, что сработало.</p>` };
+      }
+      const ripe = all.filter(c => chVerdict(c).v !== 'early');
+      const rows = ripe.map(c => { const V = chVerdict(c); return ['№' + c.id, esc(c.layer), esc(c.where.split(' · ').slice(0, 2).join(' · ')), verdPill(V.v)]; });
+      const g = ripe.filter(c => chVerdict(c).v === 'better').length, b = ripe.filter(c => chVerdict(c).v === 'worse').length;
+      return { steps: ['читаю журнал изменений', 'беру только записи, где набралось 7 дней и 30 заявок'], sql: "SELECT c.id, c.layer, c.where_, v.verdict FROM change c JOIN verdict v ON v.change_id = c.id\nWHERE v.verdict <> 'early' ORDER BY c.d DESC;",
+        html: `<p>Из ${ripe.length} созревших изменений сработали <b>${g}</b>, ухудшили <b>${b}</b>. Ещё ${all.length - ripe.length} — рано судить.</p>${tbl(['№', 'Слой', 'Где', 'Вердикт'], rows)}<div class="acts">${btn('Открыть «Изменения»', '', 'o')}</div>`,
+        after: d => bindActs(d, { o: show('changes', { chFilter: 'all' }) }) };
+    }
     // 1. План: «план на декабрь: Менеджер 1 — 15 продаж»
     let m = t.match(/план.*?менеджер[а-я]*\s*(\d)\D+?(\d+)\s*(продаж|квал|выручк)/);
     if (m) {
