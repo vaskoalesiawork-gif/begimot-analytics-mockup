@@ -733,8 +733,8 @@ PAGES.alerts = root => {
   const R = REG();
   root.insertAdjacentHTML('beforeend', `
     <h1>Тревоги</h1><p class="sub">Проверяются каждые 5 минут (лиды, звонки) и раз в час (деньги, конверсии). Сейчас — только в дашборде; Telegram владельцу — следующим шагом.</p>
-    <div class="card">${ALERTS().map(a => `<div class="alert ${a.sev}"><span class="st">${SEV[a.sev]}</span><span class="grow">${esc(a.text)}<div class="small muted">${a.t} · правило: ${esc(a.rule)}</div></span><a data-go="${a.act[0]}">${a.act[1]} →</a><a data-ask="почему: ${esc(a.text)}">спросить агента</a></div>`).join('')}</div>
-    <div class="card mt"><h2>Правила (из регламента)</h2><table><tbody>
+    <div class="card">${ALERTS().map(a => `<div class="alert ${a.sev}"><span class="st">${SEV[a.sev]}</span><div class="grow">${esc(a.text)}<div class="small muted">${a.t} · правило: ${esc(a.rule)}</div><div class="al-acts"><a data-go="${a.act[0]}">${a.act[1]} →</a><a data-ask="почему: ${esc(a.text)}">спросить агента</a></div></div></div>`).join('')}</div>
+    <div class="card mt"><h2>Правила (из регламента)</h2><table class="rules"><tbody>
       <tr><td>Новый лид без звонка</td><td>менеджеру через ${R.firstCall} мин, РОПу через ${R.firstCall * 2} мин (рабочее время ${R.hours})</td></tr>
       <tr><td>Дорогой товар или дорогая заявка</td><td>порог ${R.firstCallVip} мин, пометка «приоритет»</td></tr>
       <tr><td>«Не берёт трубку» после одной попытки</td><td>менеджеру: ещё ${R.attempts - 1} попытки</td></tr>

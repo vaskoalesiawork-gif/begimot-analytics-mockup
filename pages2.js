@@ -484,6 +484,7 @@ Object.assign(ICONS, {
   m_romi: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   m_loss: '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
   m_down: '<path d="M12 4.5v15M6.5 14l5.5 5.5 5.5-5.5"/>',
+  m_sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   m_dir: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.2-6.2 8-6.2s7 2.2 8 6.2"/>',
 });
 const MICON_BY_NAME = { 'Расход, BYN': 'm_cost', 'Показы': 'm_impr', 'CTR': 'm_ctr', 'Цена клика': 'm_coin', 'Цена 1 000 показов': 'm_impr', 'Частота': 'm_freq', 'Цена лида': 'm_tag', 'Цена квала': 'm_tag', 'Цена продажи': 'm_tag', 'Выручка, BYN': 'm_revenue', 'Окупаемость': 'm_romi' };
@@ -575,17 +576,78 @@ PAGES.home = (orig => root => {
   root.querySelectorAll('#kpis .kpi .l').forEach(l => { const m = KPI_ICON.find(([p]) => l.textContent.startsWith(p)); if (m && !l.querySelector('svg')) l.insertAdjacentHTML('afterbegin', icon(m[1], 14)); });
 })(PAGES.home);
 // В режиме директора: короткое меню, без лишних фильтров, таблицы свёрнуты
-renderNav = (orig => () => { orig(); if (isDir()) $('#nav').querySelectorAll('a').forEach(a => { if (!DIR_NAV.includes(a.getAttribute('href').slice(2))) a.style.display = 'none'; }); })(renderNav);
+/* ---------- Меню: 5 разделов, внутри вкладки ---------- */
+const GROUPS = [
+  { k: 'today', name: 'Сегодня', ic: 'home', pages: [['home', 'Сводка'], ['leads', 'Лиды сейчас'], ['alerts', 'Тревоги']] },
+  { k: 'ads', name: 'Реклама', ic: 'cabinets', pages: [['funnels', 'Воронка по источникам'], ['cabinets', 'Кабинеты'], ['changes', 'Изменения']] },
+  { k: 'team', name: 'Отдел продаж', ic: 'managers', pages: [['managers', 'Менеджеры'], ['talks', 'Разговоры и скрипт'], ['messengers', 'Мессенджеры и задачи']] },
+  { k: 'money', name: 'Деньги и итоги', ic: 'sales', pages: [['sales', 'Анализ продаж'], ['plan', 'План / факт'], ['weekly', 'Итоги недели']] },
+  { k: 'agent', name: 'Агент', ic: 'agent', pages: [['agent', 'Что делает агент'], ['settings', 'Настройки']] },
+];
+const visPages = g => g.pages.filter(([k]) => !isDir() || DIR_NAV.includes(k));
+const groupOf = page => GROUPS.find(g => g.pages.some(([k]) => k === page)) || GROUPS[0];
+const lastIn = g => { const l = store.get('lastTab', {})[g.k], v = visPages(g); return v.some(([k]) => k === l) ? l : v[0][0]; };
+renderNav = () => {
+  const cur = groupOf(state.page), crit = ALERTS().filter(a => a.sev === 'crit').length;
+  const lt = store.get('lastTab', {}); lt[cur.k] = state.page; store.set('lastTab', lt);
+  $('#nav').innerHTML = GROUPS.filter(g => visPages(g).length).map(g => `<a href="#/${g === cur ? state.page : lastIn(g)}" class="${g === cur ? 'on' : ''}"${g === cur ? ' aria-current="page"' : ''}>${icon(g.ic, 18)}${g.name}${g.k === 'today' && crit ? `<span class="badge">${crit}</span>` : ''}</a>`).join('');
+};
+function tabsHTML() {
+  const g = groupOf(state.page), v = visPages(g);
+  if (v.length < 2) return '';
+  return `<nav class="ptabs" aria-label="${g.name}">${v.map(([k, n]) => `<a href="#/${k}" class="${k === state.page ? 'on' : ''}"${k === state.page ? ' aria-current="page"' : ''}>${n}${k === 'alerts' ? `<span class="badge">${ALERTS().filter(a => a.sev === 'crit').length}</span>` : ''}</a>`).join('')}</nav>`;
+}
+
+/* ---------- Выбор агента ---------- */
+const ENGINES = [
+  { k: 'claude', name: 'Claude Code', by: 'Anthropic', mono: 'C', c: '#c4643f', note: 'основной — сейчас работаем через него', cmd: 'claude -p --output-format json --allowedTools "Bash(sqlite3 *:readonly)" "{prompt}"' },
+  { k: 'antigravity', name: 'Antigravity SDK', by: 'Google', mono: 'A', c: '#1a73e8', note: 'вариант на будущее, есть бесплатный режим', cmd: '— подключим позже —' },
+  { k: 'codex', name: 'Codex SDK', by: 'OpenAI', mono: 'Cx', c: '#1f1f1f', note: 'вариант на будущее', cmd: '— подключим позже —' },
+  { k: 'hermes', name: 'Hermes Agent', by: 'Nous Research', mono: 'H', c: '#6b4fbb', note: 'вариант на будущее, открытый', cmd: '— подключим позже —' },
+  { k: 'custom', name: 'Своя команда', by: 'любой агент из терминала', mono: '', c: '#5b6472', note: 'укажите команду в настройках', cmd: '' },
+];
+const engMark = (e, lg) => e.mono ? `<span class="mono eng-m${lg ? ' lg' : ''}" style="--c:${e.c}" aria-hidden="true">${e.mono}</span>` : `<span class="eng-m eng-t${lg ? ' lg' : ''}" aria-hidden="true">${icon('m_term', lg ? 14 : 12)}</span>`;
+ICONS.m_term = '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/>';
+const curEng = () => ENGINES.find(e => e.k === store.get('engine', 'claude')) || ENGINES[0];
+function setEngine(k) {
+  store.set('engine', k);
+  const sel = $('#agentEngine'); if (sel) sel.value = (ENGINES.find(e => e.k === k) || ENGINES[0]).name;
+  const b = $('#engBtn'); if (b) b.innerHTML = engMark(curEng()) + `<span>${curEng().name}</span>` + icon('right', 11, 'eng-car');
+}
+PAGES.settings = (orig => root => {
+  orig(root);
+  const sel = $('#eng'); if (!sel) return;
+  sel.innerHTML = ENGINES.map(e => `<option value="${e.k}">${e.name} — ${e.by}</option>`).join('');
+  sel.value = curEng().k; $('#cmd').textContent = curEng().cmd || '— укажите команду —';
+  sel.onchange = e => { setEngine(e.target.value); $('#cmd').textContent = curEng().cmd || '— укажите команду —'; };
+  sel.closest('.card').insertAdjacentHTML('beforeend', `<div class="eng-list">${ENGINES.map(e => `<div class="eng-row">${engMark(e, true)}<div><b>${e.name}</b> <span class="muted small">${e.by}</span><div class="small muted">${e.note}</div></div></div>`).join('')}</div>`);
+})(PAGES.settings);
+document.addEventListener('DOMContentLoaded', () => {
+  const sel = $('#agentEngine'); if (!sel) return;
+  sel.innerHTML = ENGINES.map(e => `<option data-k="${e.k}">${e.name}</option>`).join('');
+  sel.classList.add('sr-only'); sel.tabIndex = -1; sel.onchange = null;
+  sel.insertAdjacentHTML('afterend', `<div class="eng-pick"><button type="button" class="eng-btn" id="engBtn" aria-haspopup="listbox" aria-expanded="false" title="Какой агент отвечает"></button>
+    <div class="eng-menu" id="engMenu" role="listbox" hidden>${ENGINES.map(e => `<button type="button" role="option" data-k="${e.k}">${engMark(e, true)}<span><b>${e.name}</b> <span class="muted">· ${e.by}</span><span class="small muted eng-note">${e.note}</span></span></button>`).join('')}
+    <div class="eng-foot small muted">Агент подключается через адаптер: вопрос → команда в терминале → ответ JSON. Права — только чтение.</div></div></div>`);
+  setEngine(curEng().k);
+  const btn = $('#engBtn'), menu = $('#engMenu');
+  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); menu.querySelectorAll('[role=option]').forEach(o => o.setAttribute('aria-selected', o.dataset.k === curEng().k)); };
+  menu.querySelectorAll('[role=option]').forEach(o => o.onclick = () => { setEngine(o.dataset.k); close(); btn.focus(); });
+  document.addEventListener('click', e => { if (!e.target.closest('.eng-pick')) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); btn.focus(); } });
+});
 render = (orig => () => {
   document.body.classList.toggle('dir', isDir());
   orig();
+  $('#main').insertAdjacentHTML('afterbegin', tabsHTML());
   if (!isDir() || DIR_OWN.includes(state.page)) return;
   const m = $('#main');
   m.querySelectorAll('.tbl-wrap').forEach(t => { if (t.closest('details')) return; const d = document.createElement('details'); d.className = 'dir-more'; d.innerHTML = `<summary>${icon('right', 12)}Подробная таблица</summary>`; t.replaceWith(d); d.appendChild(t); });
 })(render);
 document.addEventListener('DOMContentLoaded', () => {
   const tr = document.querySelector('.top-right');
-  tr.insertAdjacentHTML('afterbegin', `<div class="seg mode-seg" id="modeSeg" role="group" aria-label="Режим показа"><button data-m="1">${icon('m_dir', 14)}Директор</button><button data-m="0">Подробно</button></div>`);
+  tr.insertAdjacentHTML('afterbegin', `<div class="seg mode-seg" id="modeSeg" role="group" aria-label="Режим показа"><button data-m="1">${icon('m_dir', 14)}Директор</button><button data-m="0">${icon('m_sliders', 14)}Подробно</button></div>`);
   const sync = () => tr.querySelectorAll('#modeSeg button').forEach(b => { const on = (b.dataset.m === '1') === isDir(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   sync();
   tr.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
