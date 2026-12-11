@@ -266,7 +266,7 @@ const BOTTLENECK = {
   sold: 'не доставлено — отмены и возвраты после оплаты',
 };
 function srcFunnel(I, ex) {
-  const o = {}; ['cost', 'revenue', ...FSTEPS.map(x => x.k)].forEach(k => o[k] = sum(k, I, Object.assign({ mgr: state.mgr }, ex))); return o;
+  const o = {}; ['cost', 'revenue', 'impr', ...FSTEPS.map(x => x.k)].forEach(k => o[k] = sum(k, I, Object.assign({ mgr: state.mgr }, ex))); return o;
 }
 const conv = (o, st) => st.p && o[st.k] != null && o[st.p] ? o[st.k] / o[st.p] * 100 : null;
 const fmtC = v => v == null ? '—' : fmt(v, v < 10 ? 1 : 0) + ' %';
@@ -308,31 +308,140 @@ PAGES.funnels = root => {
         scales: { x: { grid: { display: false }, ticks: { maxRotation: 40, minRotation: 0, autoSkip: false, font: { size: 10.5 } } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
     return;
   }
-  // Одна площадка
-  const S = SRC[mode], o = F[mode], cabs = CABS.filter(c => c.src === mode && (state.site === 'all' || c.site === state.site || c.site === 'both'));
-  const others = SRCS.filter(x => x.k !== mode && x.k !== 'none').map(x => F[x.k]);
-  const oth = {}; Object.keys(o).forEach(k => { const xs = others.map(f => f[k]).filter(v => v != null); oth[k] = xs.length ? xs.reduce((a, b) => a + b, 0) : null; });
-  const rows = FSTEPS.map(st => { const c = conv(o, st), co = conv(oth, st); return { st, v: o[st.k], c, co, r: c != null && co ? c / co : null }; });
-  const bn = rows.filter(r => r.r != null && BOTTLENECK[r.st.k]).sort((a, b) => a.r - b.r)[0];
-  const strong = rows.filter(r => r.r != null).sort((a, b) => b.r - a.r)[0];
-  const CF = Object.fromEntries(cabs.map(c => [c.id, srcFunnel(I, { src: mode, cab: c.id })]));
+  // Одна площадка → кабинет / тип рекламы → кампания → креатив
+  fsNodeView(body, I, mode, SRCS, F);
+};
+
+
+/* ---------- Детализация воронки: площадка → кабинет / тип → кампания → креатив ---------- */
+const fHash = str => { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const fMult = (seed, j) => .78 + fHash(seed + '|' + j) * .44;
+const SPLIT_KEYS = ['impr', 'clicks', 'visits', 'qs', 'contacts', 'siteLeads', 'crm', 'clean', 'reached', 'qual', 'won', 'sold'];
+// Делит воронку родителя на детей: у каждого свои доли переходов, сумма по детям = родитель
+function fSplit(P, kids) {
+  const raw = kids.map(k => { let acc = k.share; return SPLIT_KEYS.map((key, j) => (acc *= j === 0 ? 1 : fMult(k.seed, j))); });
+  const cw = kids.map(k => k.share * fMult(k.seed, 'cost')), cwT = cw.reduce((a, b) => a + b, 0);
+  return kids.map((k, ki) => {
+    const o = {}; SPLIT_KEYS.forEach((key, j) => { const tot = raw.reduce((a, r) => a + r[j], 0); o[key] = P[key] == null ? null : P[key] * raw[ki][j] / tot; });
+    o.cost = P.cost == null ? null : P.cost * cw[ki] / cwT;
+    o.revenue = P.revenue != null && P.sold ? P.revenue * o.sold / P.sold : null;
+    return o;
+  });
+}
+const fAdd = list => { const o = {}; ['cost', 'revenue', ...SPLIT_KEYS].forEach(k => { const xs = list.map(x => x[k]).filter(v => v != null); o[k] = xs.length ? xs.reduce((a, b) => a + b, 0) : null; }); return o; };
+const AD_TYPE = name => name.split(' · ')[0];
+const TYPE_NAME = { PMax: 'Performance Max', 'Поиск': 'Поиск', 'РСЯ': 'РСЯ (баннеры Яндекса)', DG: 'Demand Gen', YouTube: 'YouTube-видео', 'Мотоблоки': 'Лид-формы', 'Трициклы': 'Лид-формы' };
+const CR_BY_TYPE = {
+  PMax: ['Асет-группа «Рассрочка без взноса»', 'Асет-группа «Топ-модели»', 'Видео 15 с · обзор'],
+  'Поиск': ['Объявление «В рассрочку 0 % взнос»', 'Объявление «Купить с доставкой по РБ»'],
+  'РСЯ': ['Картинка «89 BYN в месяц»', 'Картинка «Зимой — дешевле»', 'Видеобаннер 6 с'],
+  DG: ['Шортс 12 с', 'Карусель 3 модели'], YouTube: ['Ролик «Обзор ПК» 30 с', 'Ролик «Сборка за 60 с»'],
+  tiktok: ['Трицикл в деле · 9 с', 'Мотоблок зимой · 12 с', 'UGC-отзыв 20 с'], meta: ['Карусель: мотоблок, навесное, платёж', 'Фото мотоблока · «89 BYN/мес»', 'Reels 15 с'],
+};
+function fCamps(I, cab) {
+  const P = srcFunnel(I, { src: cab.src, cab: cab.id });
+  if (!cab.camps.length) return [];
+  const kids = cab.camps.map(([n, sh]) => ({ id: cab.id + ':' + n, name: n, share: sh, seed: cab.id + n, type: AD_TYPE(n), cab }));
+  return fSplit(P, kids).map((o, i) => ({ ...kids[i], o }));
+}
+function fCreatives(camp) {
+  const list = CR_BY_TYPE[camp.cab.src] || CR_BY_TYPE[camp.type] || ['Креатив 1', 'Креатив 2'];
+  const kids = list.map((n, i) => ({ id: camp.id + '#' + i, name: n, share: .5 + fHash(camp.id + n) * 1.2, seed: camp.id + n }));
+  return fSplit(camp.o, kids).map((o, i) => ({ ...kids[i], o }));
+}
+// Воронка-картинка, как на главной
+function funnelViz(o, bnKey) {
+  const H = [236, 202, 170, 140, 112], FILL = ['#e8f1fc', '#cce3fd', '#b6d5f8', '#9dc8f7'];
+  return `<div class="funnel fs-viz">` + BL.map((b, i) => {
+    const rows = b.s.map(([k, n, p]) => { const v = o[k], c = p ? div(v, o[p]) : null;
+      return `<div class="frow${k === bnKey ? ' bn' : ''}"${k === bnKey ? ' title="Узкое место"' : ''}><div class="n">${n}</div><div class="v num">${fmt(v, v != null && v < 20 ? 1 : 0)}${c != null ? ` <span>${fmt(c * 100, c < .1 ? 1 : 0)} %</span>` : ''}</div></div>`; }).join('');
+    return `<div class="fstage"><svg viewBox="0 0 100 236" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${(236 - H[i]) / 2} 100,${(236 - H[i + 1]) / 2} 100,${(236 + H[i + 1]) / 2} 0,${(236 + H[i]) / 2}" fill="${FILL[i]}"/></svg><div class="in"><div class="t">${i + 1}. ${b.n}</div>${rows}</div></div>`;
+  }).join('') + '</div>';
+}
+function adMetrics(o, freq) {
+  const romi = o.cost && o.revenue != null ? (o.revenue * MARGIN - o.cost) / o.cost * 100 : null;
+  return [['Расход, BYN', fmt(o.cost)], ['Показы', fmt(o.impr)], ['CTR', fmtPct(div(o.clicks, o.impr) * 100, 2)], ['Цена клика', fmt(div(o.cost, o.clicks), 2)], ['Цена 1 000 показов', fmt(div(o.cost, o.impr) * 1000, 1)],
+    ...(freq ? [['Частота', fmt(freq, 1)]] : []), ['Цена лида', fmt(div(o.cost, o.crm), 1)], ['Цена квала', fmt(div(o.cost, o.qual))], ['Цена продажи', fmt(div(o.cost, o.sold))], ['Выручка, BYN', fmt(o.revenue)], ['Окупаемость', romi == null ? '—' : (romi > 0 ? '+' : '') + fmt(romi) + ' %']];
+}
+function fBottleneck(o, ref) {
+  return FSTEPS.filter(st => st.p && BOTTLENECK[st.k]).map(st => ({ st, c: conv(o, st), co: conv(ref, st) })).filter(r => r.c != null && r.co).map(r => ({ ...r, r: r.c / r.co })).sort((a, b) => a.r - b.r)[0];
+}
+const KID_COLORS = ['#1b64be', '#c4320a', '#2a9d8f', '#b26b00', '#7a5c99', '#5b6472'];
+function fsNodeView(body, I, mode, SRCS, F) {
+  const S = SRC[mode], fp = state.fpath && state.fpath.src === mode ? state.fpath : (state.fpath = { src: mode, by: 'cab' });
+  const view = state.fview || 'viz';
+  const cabs = CABS.filter(c => c.src === mode && (state.site === 'all' || c.site === state.site || c.site === 'both'));
+  const allCamps = cabs.flatMap(c => fCamps(I, c));
+  // Текущий узел, его соседи (для сравнения) и дети (для детализации)
+  let node, sibs, kids, crumbs = [['Все площадки', () => { state.fsrc = 'all'; }], [S.name, () => { state.fpath = { src: mode, by: fp.by }; }]], level, freq = null;
+  const others = SRCS.filter(x => x.k !== mode && x.k !== 'none');
+  if (fp.cr) {
+    const camp = allCamps.find(c => c.id === fp.camp), crs = fCreatives(camp), cr = crs.find(x => x.id === fp.cr);
+    node = { name: cr.name, o: cr.o }; sibs = crs.filter(x => x.id !== cr.id); kids = []; level = 'cr';
+    const known = CREATIVES.find(x => x.n === cr.name); freq = known ? known.freq[3] : (['tiktok', 'meta'].includes(mode) ? 1.4 + fHash(cr.id) * 2 : null);
+    crumbs.push([fp.by === 'type' ? TYPE_NAME[camp.type] || camp.type : camp.cab.name, () => { state.fpath = { src: mode, by: fp.by, grp: fp.grp }; }], [camp.name, () => { state.fpath = { src: mode, by: fp.by, grp: fp.grp, camp: fp.camp }; }], [cr.name, null]);
+  } else if (fp.camp) {
+    const camp = allCamps.find(c => c.id === fp.camp); node = { name: camp.name, o: camp.o }; level = 'camp';
+    sibs = (fp.by === 'type' ? allCamps.filter(c => c.type === camp.type) : allCamps.filter(c => c.cab.id === camp.cab.id)).filter(c => c.id !== camp.id);
+    kids = fCreatives(camp).map(x => ({ id: x.id, name: x.name, o: x.o, go: () => { state.fpath = { ...fp, cr: x.id }; } }));
+    crumbs.push([fp.by === 'type' ? TYPE_NAME[camp.type] || camp.type : camp.cab.name, () => { state.fpath = { src: mode, by: fp.by, grp: fp.grp }; }], [camp.name + (fp.by === 'type' ? ' · ' + camp.cab.name : ''), null]);
+  } else if (fp.grp) {
+    const camps = fp.by === 'type' ? allCamps.filter(c => c.type === fp.grp) : allCamps.filter(c => c.cab.id === fp.grp);
+    const nm = fp.by === 'type' ? TYPE_NAME[fp.grp] || fp.grp : CAB[fp.grp].name;
+    node = { name: nm, o: fp.by === 'type' ? fAdd(camps.map(c => c.o)) : F[mode] && srcFunnel(I, { src: mode, cab: fp.grp }) }; level = 'grp';
+    const groups = fp.by === 'type' ? [...new Set(allCamps.map(c => c.type))].filter(t => t !== fp.grp).map(t => ({ o: fAdd(allCamps.filter(c => c.type === t).map(c => c.o)) })) : cabs.filter(c => c.id !== fp.grp).map(c => ({ o: srcFunnel(I, { src: mode, cab: c.id }) }));
+    sibs = groups;
+    kids = camps.map(c => ({ id: c.id, name: c.name + (fp.by === 'type' ? ' · ' + c.cab.name : ''), o: c.o, go: () => { state.fpath = { ...fp, camp: c.id }; } }));
+    crumbs[crumbs.length - 1][1] = () => { state.fpath = { src: mode, by: fp.by }; }; crumbs.push([nm, null]);
+  } else {
+    node = { name: S.name, o: F[mode] }; level = 'src'; sibs = others.map(x => ({ o: F[x.k] }));
+    kids = fp.by === 'type' ? [...new Set(allCamps.map(c => c.type))].map(t => ({ id: t, name: TYPE_NAME[t] || t, o: fAdd(allCamps.filter(c => c.type === t).map(c => c.o)), go: () => { state.fpath = { src: mode, by: 'type', grp: t }; } }))
+      : cabs.map(c => ({ id: c.id, name: c.name, o: srcFunnel(I, { src: mode, cab: c.id }), go: () => { state.fpath = { src: mode, by: 'cab', grp: c.id }; } }));
+    crumbs[crumbs.length - 1][1] = null;
+  }
+  const o = node.o, ref = sibs.length ? fAdd(sibs.map(x => x.o)) : null;
+  const refName = level === 'src' ? 'остальных площадок' : level === 'cr' ? 'других креативов этой кампании' : level === 'camp' ? 'других кампаний' : fp.by === 'type' ? 'других типов рекламы' : 'других кабинетов';
+  const bn = ref ? fBottleneck(o, ref) : null, showBn = bn && bn.r < .9;
+  const strong = ref ? FSTEPS.filter(st => st.p).map(st => ({ st, c: conv(o, st), co: conv(ref, st) })).filter(r => r.c != null && r.co).map(r => ({ ...r, r: r.c / r.co })).sort((a, b) => b.r - a.r)[0] : null;
+  const rows = FSTEPS.map(st => { const c = conv(o, st), co = ref ? conv(ref, st) : null; return { st, v: o[st.k], c, co, r: c != null && co ? c / co : null }; });
   const maxV = Math.max(...rows.map(r => r.v || 0), 1);
+  const kidLabel = level === 'src' ? (fp.by === 'type' ? 'Типы рекламы' : 'Кабинеты') : level === 'grp' ? 'Кампании' : 'Креативы';
   body.innerHTML = `
-    ${bn && bn.r < .9 ? `<div class="card fs-bn"><div class="fs-bn-h">${icon('alerts', 16)}<b>Узкое место ${esc(S.name)}: «${bn.st.n}»</b></div>
-      <div>${fmtC(bn.c)} против ${fmtC(bn.co)} у остальных площадок (${fmt((bn.r - 1) * 100)} %). Вероятная причина: ${BOTTLENECK[bn.st.k]}.</div>
+    <nav class="crumbs" aria-label="Уровень детализации">${crumbs.map(([n, f], i) => f ? `<button data-c="${i}">${esc(n)}</button>` : `<b>${esc(n)}</b>`).join(`<span>${icon('right', 12)}</span>`)}</nav>
+    <div class="toolbar"><h2 style="margin:0;display:flex;gap:8px;align-items:center">${logo(S)} ${esc(node.name)}</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${level === 'src' ? `<div class="seg" id="fsBy"><button data-b="cab" class="${fp.by !== 'type' ? 'on' : ''}">По кабинетам</button><button data-b="type" class="${fp.by === 'type' ? 'on' : ''}">По типам рекламы</button></div>` : ''}
+      <div class="seg" id="fsView"><button data-v="viz" class="${view === 'viz' ? 'on' : ''}">Картинка</button><button data-v="tbl" class="${view === 'tbl' ? 'on' : ''}">Таблица</button></div></div></div>
+    ${showBn ? `<div class="card fs-bn"><div class="fs-bn-h">${icon('alerts', 16)}<b>Узкое место: «${bn.st.n}»</b></div>
+      <div>${fmtC(bn.c)} против ${fmtC(bn.co)} у ${refName} (${fmt((bn.r - 1) * 100)} %). Вероятная причина: ${BOTTLENECK[bn.st.k]}.</div>
       ${strong && strong.r > 1.1 ? `<div class="small muted" style="margin-top:4px">Сильная сторона: «${strong.st.n}» — ${fmtC(strong.c)} против ${fmtC(strong.co)}.</div>` : ''}
-      <div class="acts" style="margin-top:8px"><button class="btn sm" data-ask="Почему у ${esc(S.name)} узкое место на шаге «${esc(bn.st.n)}»?">Спросить агента</button><button class="btn sm ghost" id="fsHome">Показать на главной</button></div></div>` : ''}
-    <div class="card mt"><h2>${logo(S)} ${esc(S.name)}: воронка против остальных площадок</h2><div class="tbl-wrap"><table class="fs-one"><thead><tr><th class="nosort">Шаг</th><th class="nosort">Штук</th><th class="nosort" style="width:30%"></th><th class="nosort">Переход</th><th class="nosort">У остальных</th><th class="nosort">Разница</th></tr></thead><tbody>
-      ${rows.map(r => { const d = r.r == null ? null : (r.r - 1) * 100, isBn = bn && r.st.k === bn.st.k && bn.r < .9;
-        return `<tr class="${isBn ? 'fs-bn-row' : ''}"><td>${r.st.n}</td><td class="num">${fmt(r.v, r.v != null && r.v < 20 ? 1 : 0)}</td><td><div class="bar"><i style="width:${Math.max(.5, Math.sqrt((r.v || 0) / maxV) * 100)}%;background:${S.color}"></i></div></td><td>${fmtC(r.c)}</td><td class="muted">${fmtC(r.co)}</td><td class="${d == null ? 'muted' : d <= -10 ? 'bad' : d >= 10 ? 'up' : 'muted'}">${d == null ? '—' : (d > 0 ? '+' : '') + fmt(d) + ' %'}</td></tr>`; }).join('')}
-      </tbody></table></div><div class="caveat">Полоса — объём шага (корень, чтобы малые шаги были видны). «У остальных» — все другие площадки вместе.</div></div>
-    ${cabs.length > 1 ? `<div class="card mt"><h2>По кабинетам ${esc(S.name)}</h2><div class="tbl-wrap"><table class="fs-mx"><thead><tr><th class="nosort">Шаг</th>${cabs.map(c => `<th class="nosort">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>
-      ${FSTEPS.map(st => `<tr><td>${st.n}</td>${cabs.map(c => { const v = CF[c.id][st.k], cv = conv(CF[c.id], st); return `<td><b class="num">${fmt(v, v != null && v < 20 ? 1 : 0)}</b>${st.p ? `<div class="small muted">${fmtC(cv)}</div>` : ''}</td>`; }).join('')}</tr>`).join('')}
-      ${moneyRows(o).map((m, ri) => `<tr><td>${m[0]}</td>${cabs.map(c => `<td class="num">${moneyRows(CF[c.id])[ri][1]}</td>`).join('')}</tr>`).join('')}
-      </tbody></table></div></div>` : ''}
-    <div class="card mt"><h2>Деньги ${esc(S.name)}</h2><div class="fs-money">${moneyRows(o).map(([n, v]) => `<div><div class="small muted">${n}</div><b class="num">${v}</b></div>`).join('')}</div></div>`;
+      <div class="acts" style="margin-top:8px"><button class="btn sm" data-ask="Почему у «${esc(node.name)}» узкое место на шаге «${esc(bn.st.n)}»?">Спросить агента</button>${level === 'src' ? `<button class="btn sm ghost" id="fsHome">Показать на главной</button>` : ''}</div></div>` : ''}
+    <div class="card mt">${view === 'viz' ? funnelViz(o, showBn ? bn.st.k : null) + `<div class="caveat">Под каждым числом — доля перехода с прошлого шага.${showBn ? ' Красная рамка — узкое место.' : ''}</div>` : `
+      <div class="tbl-wrap"><table class="fs-one"><thead><tr><th class="nosort">Шаг</th><th class="nosort">Штук</th><th class="nosort" style="width:28%"></th><th class="nosort">Переход</th>${ref ? `<th class="nosort">У ${refName.split(' ')[0]}</th><th class="nosort">Разница</th>` : ''}</tr></thead><tbody>
+      ${rows.map(r => { const d = r.r == null ? null : (r.r - 1) * 100, isBn = showBn && r.st.k === bn.st.k;
+        return `<tr class="${isBn ? 'fs-bn-row' : ''}"><td>${r.st.n}</td><td class="num">${fmt(r.v, r.v != null && r.v < 20 ? 1 : 0)}</td><td><div class="bar"><i style="width:${Math.max(.5, Math.sqrt((r.v || 0) / maxV) * 100)}%;background:${S.color}"></i></div></td><td>${fmtC(r.c)}</td>${ref ? `<td class="muted">${fmtC(r.co)}</td><td class="${d == null ? 'muted' : d <= -10 ? 'bad' : d >= 10 ? 'up' : 'muted'}">${d == null ? '—' : (d > 0 ? '+' : '') + fmt(d) + ' %'}</td>` : ''}</tr>`; }).join('')}
+      </tbody></table></div><div class="caveat">Полоса — объём шага (корень, чтобы малые шаги были видны).${ref ? ` Сравнение — с ${refName} вместе.` : ''}</div>`}</div>
+    <div class="card mt"><h2>Реклама и деньги</h2><div class="fs-money">${adMetrics(o, freq).map(([n, v]) => `<div><div class="small muted">${n}</div><b class="num">${v}</b></div>`).join('')}</div>
+      ${level === 'cr' && freq ? `<div class="caveat">Частота — сколько раз один человек видел креатив. Выше 2,5 при падающем CTR — креатив выгорает.</div>` : ''}</div>
+    ${kids.length ? `<div class="card mt"><div class="toolbar"><h2 style="margin:0">${kidLabel}: ${view === 'viz' ? 'сколько из 1 000 кликов доходит' : 'воронка рядом'}</h2><span class="small muted">клик по названию — провалиться глубже</span></div>
+      ${view === 'viz' ? `<div class="chart-box" style="height:280px"><canvas id="fsKids"></canvas></div><div class="legend fs-kleg">${kids.map((k, i) => `<button data-k="${i}"><i style="background:${KID_COLORS[i % KID_COLORS.length]}"></i>${esc(k.name)}${icon('right', 12)}</button>`).join('')}</div>` : `
+      <div class="tbl-wrap"><table class="fs-mx"><thead><tr><th class="nosort">Шаг</th>${kids.map((k, i) => `<th class="nosort"><button class="fs-h" data-k="${i}">${esc(k.name)}</button></th>`).join('')}</tr></thead><tbody>
+      ${FSTEPS.map(st => `<tr><td>${st.n}</td>${kids.map(k => { const v = k.o[st.k], cv = conv(k.o, st); return `<td><b class="num">${fmt(v, v != null && v < 20 ? 1 : 0)}</b>${st.p ? `<div class="small muted">${fmtC(cv)}</div>` : ''}</td>`; }).join('')}</tr>`).join('')}
+      <tr class="lay"><td colspan="${kids.length + 1}">Реклама и деньги</td></tr>
+      ${adMetrics(o).map((m, ri) => `<tr><td>${m[0]}</td>${kids.map(k => `<td class="num">${adMetrics(k.o)[ri][1]}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>`}</div>` : ''}
+    <p class="caveat">${level === 'src' || level === 'grp' ? '' : 'Кампании и креативы в макете — расчётные доли от кабинета; в рабочей версии — из API кабинетов (расход, показы, клики) и меток utm_campaign / utm_content в заявках.'}</p>`;
+  body.querySelectorAll('.crumbs button').forEach(b => b.onclick = () => { crumbs[+b.dataset.c][1](); render(); });
+  body.querySelectorAll('#fsBy button').forEach(b => b.onclick = () => { state.fpath = { src: mode, by: b.dataset.b }; render(); });
+  body.querySelectorAll('#fsView button').forEach(b => b.onclick = () => { state.fview = b.dataset.v; render(); });
+  body.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kids[+b.dataset.k].go(); render(); });
   if ($('#fsHome')) $('#fsHome').onclick = () => { state.src = [mode]; go('home'); };
   body.querySelectorAll('[data-ask]').forEach(a => a.onclick = () => window.Agent && Agent.ask(a.dataset.ask));
-};
+  if (kids.length && view === 'viz' && $('#fsKids')) {
+    const steps = FSTEPS.filter(st => st.k !== 'clicks');
+    chart($('#fsKids'), { type: 'line', data: { labels: ['Клики', ...steps.map(x => x.n)], datasets: kids.filter(k => k.o.clicks).map((k, i) => ({ label: k.name, data: [1000, ...steps.map(x => k.o[x.k] == null ? null : +(k.o[x.k] / k.o.clicks * 1000).toPrecision(3))], borderColor: KID_COLORS[i % KID_COLORS.length], backgroundColor: KID_COLORS[i % KID_COLORS.length], borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2 })) },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, c.parsed.y < 10 ? 2 : 0)} из 1 000` } } },
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 40, autoSkip: false, font: { size: 10.5 } } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
+  }
+}
 
 document.addEventListener('DOMContentLoaded', () => render());

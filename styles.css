@@ -413,3 +413,20 @@ tr.fs-bn-row td { background: var(--crit-bg); }
 .fs-money { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .fs-money b { font-size: 18px; }
 @container (max-width: 760px) { .fs-money { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Детализация воронки */
+.crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 13px; margin: 0 0 10px; }
+.crumbs button { border: 0; background: transparent; color: var(--accent); cursor: pointer; padding: 2px 4px; border-radius: 5px; font: inherit; }
+.crumbs button:hover { background: var(--accent-bg); }
+.crumbs span { color: var(--text-3); display: inline-flex; }
+.crumbs b { padding: 2px 4px; }
+.fs-viz { margin-bottom: 4px; }
+.fs-viz .frow { cursor: default; }
+.fs-viz .frow:hover { background: transparent; }
+.fs-viz .frow.bn { background: #fff; outline: 2px solid var(--crit); }
+.fs-viz .frow.bn .n { color: var(--crit-text); font-weight: 600; }
+.fs-kleg { gap: 6px; }
+.fs-kleg button { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line-2); background: var(--surface); border-radius: 14px; padding: 3px 8px 3px 8px; font: inherit; font-size: 12px; color: var(--text); cursor: pointer; }
+.fs-kleg button:hover { border-color: var(--accent); background: var(--accent-bg); }
+.fs-kleg button svg { color: var(--text-3); }
+.fs-money { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)) !important; }
