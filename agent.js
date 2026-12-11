@@ -1,0 +1,172 @@
+'use strict';
+/* Панель агента. В макете ответы считаются здесь же по демо-данным; в рабочей версии вопрос уходит
+   в адаптер (claude -p / hermes / codex), агент читает funnel.db и возвращает JSON: text, table, chart, filters, proposal. */
+(() => {
+  const { state, sum, rangeIdx, prevIdx, managerRows, cabStats, getPlan, setPlan, planFact, planSummary, ADVICE, REG, setAgentOpen, logo, fmt, div, esc, DEC, DEC_DAYS, NAME } = window.App;
+  const log = document.getElementById('agentLog');
+  const SUGG = ['Кто из менеджеров хуже по скрипту?', 'Какой кабинет самый дорогой по квалу?', 'Почему просели продажи?', 'Покажи TikTok за 7 дней', 'Успеваем по плану?', 'Подними бюджет лучшей кампании', 'План на декабрь: Менеджер 3 — 8 продаж', 'Как смотреть баланс Яндекса?'];
+  document.getElementById('agentSuggest').innerHTML = SUGG.slice(0, 4).map(s => `<button>${s}</button>`).join('');
+  document.querySelectorAll('#agentSuggest button').forEach(b => b.onclick = () => ask(b.textContent));
+
+  const engineName = () => document.getElementById('agentEngine').value;
+  const agentCharts = [];
+
+  function addUser(t) { const d = document.createElement('div'); d.className = 'msg user'; d.textContent = t; log.appendChild(d); log.scrollTop = log.scrollHeight; }
+  function addBot(html) { const d = document.createElement('div'); d.className = 'msg bot'; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+
+  function ask(text) {
+    text = String(text || '').trim(); if (!text) return;
+    setAgentOpen(true); addUser(text);
+    const r = answer(text);
+    const steps = addBot(`<div class="steps">${[`${engineName()} · только чтение`, ...r.steps].map(s => `<div>${esc(s)}</div>`).join('')}</div>`);
+    setTimeout(() => {
+      steps.remove();
+      const d = addBot(r.html + (r.sql ? `<details><summary>что агент выполнил</summary><pre class="code">${esc(r.sql)}</pre></details>` : ''));
+      r.after && r.after(d);
+      log.scrollTop = log.scrollHeight;
+    }, 650);
+  }
+
+  const tbl = (head, rows) => `<table><thead><tr>${head.map(h => `<th class="nosort">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const btn = (label, cls, id) => `<button class="btn sm ${cls || ''}" data-a="${id}">${label}</button>`;
+  const bindActs = (d, map) => d.querySelectorAll('[data-a]').forEach(b => b.onclick = () => map[b.dataset.a] && map[b.dataset.a](b));
+  const show = (page, patch) => () => { Object.assign(state, patch || {}); window.App.go(page); window.App.render(); };
+  const MGR_RE = /менеджер[а-я]*\s*(\d)/;
+  const SRC_WORDS = [[/google|гугл/, 'google'], [/яндекс|директ/, 'yandex'], [/tiktok|тикток|тик-ток/, 'tiktok'], [/facebook|фейсбук|фб|meta|мета|инстаграм/, 'meta'], [/без мет/, 'none']];
+
+  function answer(raw) {
+    const t = raw.toLowerCase().replace(/ё/g, 'е');
+    const I = rangeIdx(), P = prevIdx();
+
+    // 1. План: «план на декабрь: Менеджер 1 — 15 продаж»
+    let m = t.match(/план.*?менеджер[а-я]*\s*(\d)\D+?(\d+)\s*(продаж|квал|выручк)/);
+    if (m) {
+      const id = 'm' + m[1], k = m[3].startsWith('продаж') ? 'sold' : m[3].startsWith('квал') ? 'qual' : 'revenue', v = +m[2];
+      const pl = getPlan(); if (!pl.mgr[id]) return help();
+      const was = pl.mgr[id][k], n = { sold: 'продажи', qual: 'квалы', revenue: 'выручка' }[k];
+      return { steps: ['читаю план декабря', 'готовлю правку'], html: `<p>Меняю план <b>Менеджер ${m[1]}</b> на декабрь:</p><div class="proposal"><div class="row"><span>${n}</span><span class="was">${fmt(was)}</span><b>${fmt(v)}</b></div></div><div class="acts">${btn('Да, записать', 'good', 'yes')}${btn('Нет', '', 'no')}</div>`,
+        after: d => bindActs(d, { yes: b => { pl.mgr[id][k] = v; setPlan(pl); b.parentElement.innerHTML = '<span class="ok">✓ Записано. План/факт пересчитан.</span>'; window.App.render(); }, no: b => { b.parentElement.innerHTML = '<span class="muted">Отменено, ничего не менял.</span>'; } }) };
+    }
+
+    // 2. Правки в кабинетах — только предложение «было → стало»
+    if (/бюджет|подним|увелич|сниз|урез|пауз|выключ|отключ|останов/.test(t)) {
+      return { steps: ['считаю цену квала по кампаниям за 14 дней', 'проверяю правило «бюджет ≤ +30 % за шаг»', 'готовлю список «было → стало»'],
+        sql: "SELECT campaign, SUM(cost_byn), SUM(qual) FROM v_campaign_day\nWHERE date >= date('2026-12-11','-14 day') GROUP BY campaign ORDER BY SUM(cost_byn)/SUM(qual);",
+        html: `<p>Предлагаю 3 правки. Ничего не применяю без «Да». Бюджет — не больше +30 % за шаг, стратегию не трогаю.</p>
+          <div class="proposal">
+            <div class="row"><span>Яндекс · begimot-2025 · РСЯ ПК — бюджет/день<br><span class="small muted">цена квала 61 BYN — лучшая</span></span><span class="was">40</span><b>52 BYN</b></div>
+            <div class="row"><span>Google · GG-BEGiMOT · PMax ПК — бюджет/день<br><span class="small muted">цена квала 74 BYN</span></span><span class="was">38</span><b>45 BYN</b></div>
+            <div class="row"><span>TikTok · Трициклы · Видео — статус<br><span class="small muted">58 % мусора, 0 квалов за 14 дней</span></span><span class="was">вкл.</span><b>пауза</b></div>
+          </div><div class="acts">${btn('Да, применить все', 'good', 'yes')}${btn('Только первую', '', 'one')}${btn('Нет', '', 'no')}</div>`,
+        after: d => bindActs(d, {
+          yes: b => { b.parentElement.innerHTML = '<span class="ok">✓ В очереди: проверка (--validate) → запись → перечитать «было → стало». В макете ничего не отправляется.</span>'; },
+          one: b => { b.parentElement.innerHTML = '<span class="ok">✓ В очереди только первая правка. В макете ничего не отправляется.</span>'; },
+          no: b => { b.parentElement.innerHTML = '<span class="muted">Отменено.</span>'; } }) };
+    }
+
+    // 3. Советы конкретному менеджеру
+    m = t.match(MGR_RE);
+    if (m && /совет|что улучш|как помочь|разбор/.test(t)) {
+      const mg = MGRS.find(x => x.id === 'm' + m[1]); if (!mg) return help();
+      const team = k => MGRS.reduce((s, x) => s + x.script[k], 0) / MGRS.length;
+      const weak = SCRIPT_STEPS.map(([k, n]) => [n, mg.script[k], mg.script[k] - team(k)]).sort((a, b) => a[2] - b[2]).slice(0, 2);
+      return { steps: ['читаю разборы его звонков за период', 'сравниваю с командой и скриптом'], sql: `SELECT mgr_mistake, COUNT(*) FROM leads WHERE manager='${mg.name}' AND card=1 GROUP BY 1 ORDER BY 2 DESC LIMIT 3;`,
+        html: `<p><b>${mg.name}: 3 совета на неделю</b></p><ol style="margin:0 0 6px 18px;padding:0">
+          <li>${esc(weak[0][0])}: ${weak[0][1]} % (команда ${fmt(weak[0][1] - weak[0][2])} %). Пример фразы из лучшего звонка: <i>«Выйдет 89 BYN в месяц, первый взнос 0»</i>.</li>
+          <li>${esc(weak[1][0])}: ${weak[1][1]} %. Перед завершением звонка — «когда вам удобно, чтобы я перезвонил?» + задача в Битриксе.</li>
+          <li>Частая ошибка: «${esc(mg.mistakes[0][0])}» — ${mg.mistakes[0][1]} звонков. Разобрать с РОПом 2 записи.</li></ol>
+          <div class="acts">${btn('Открыть карточку', '', 'open')}</div>`,
+        after: d => bindActs(d, { open: show('managers', { selMgr: mg.id }) }) };
+    }
+
+    // 4. Менеджеры, скрипт, косяки
+    if (/менеджер|скрипт|косяк|ошибк|разговор|кто (лучше|хуже)|рейтинг|звонит/.test(t)) {
+      const R = REG(), rows = managerRows(I).sort((a, b) => a.script - b.script);
+      const w = rows[0];
+      return { steps: ['читаю leads, calls за период', 'считаю скорость, дозвон и выполнение скрипта'], sql: "SELECT manager, COUNT(*) leads, AVG(reached) reach, median(first_call_min),\n  AVG(mgr_named_payment+mgr_asked_need+…)/8 script FROM leads GROUP BY manager;",
+        html: `<p>Хуже всех по скрипту — <b>${w.name}</b>: ${fmt(w.script)} % при цели ${R.script} %. У него же самый медленный первый звонок (${w.first} мин) и ${w.nbt1} % «не берёт трубку» после одной попытки.</p>
+          ${tbl(['Менеджер', 'Скрипт', 'Первый звонок', 'Дозвон', 'Квалы'], rows.map(r => [r.name, `<span class="${r.script >= R.script ? 'ok' : r.script < R.script - 20 ? 'bad' : 'mid'}">${fmt(r.script)} %</span>`, r.first + ' мин', fmt(r.reach) + ' %', fmt(r.qual)]))}
+          <p>Главная ошибка команды — не ставят дату следующего шага (в среднем ${fmt(MGRS.reduce((s, x) => s + x.script.date, 0) / 3)} %).</p>
+          <div class="acts">${btn('Открыть «Разговоры»', '', 'talks')}${btn('Карточка ' + w.name, '', 'card')}${btn('Советы ' + w.name, '', 'adv')}</div>`,
+        after: d => bindActs(d, { talks: show('talks'), card: show('managers', { selMgr: w.id }), adv: () => ask('Советы ' + w.name) }) };
+    }
+
+    // 5. Баланс Яндекса
+    if (/баланс/.test(t) && /яндекс|директ/.test(t)) {
+      return { steps: ['проверяю доступы к Директу'], html: `<p>Баланс Директа по API не виден: оба кабинета — субклиенты агентства (ошибка 515). Варианты:</p>
+        <ol style="margin:0 0 0 18px;padding:0"><li><b>API агентства</b> — попросить у агентства доступ, тогда баланс приходит сам. Самый надёжный.</li><li><b>Агент смотрит кабинет в браузере</b> раз в день (там уже выполнен вход) и записывает остаток.</li><li><b>Считать самим</b>: последнее пополнение − расход по API. Неточно, если агентство переносит деньги.</li></ol>` };
+    }
+
+    // 6. Показать площадку/период
+    const srcHit = SRC_WORDS.find(([re]) => re.test(t));
+    const dm = t.match(/(\d+)\s*(дн|день|дня)/), per = dm ? (['7', '14', '30'].includes(dm[1]) ? dm[1] : (+dm[1] <= 7 ? '7' : +dm[1] <= 14 ? '14' : '30')) : /вчера/.test(t) ? 'y' : /ноябр/.test(t) ? 'nov' : /декабр/.test(t) ? 'dec' : null;
+    if ((srcHit || per) && /покаж|открой|выведи|отфильтр|за /.test(t) || (srcHit && !/кабинет|цена|дорог/.test(t))) {
+      const patch = {}; if (per) patch.period = per; if (srcHit) patch.src = [srcHit[1]];
+      Object.assign(state, patch); window.App.go('home'); window.App.render();
+      const I2 = rangeIdx(); const s = k => sum(k, I2);
+      const nm = srcHit ? SOURCES.find(x => x.k === srcHit[1]).name : 'все площадки';
+      return { steps: ['ставлю фильтры дашборда'], html: `<p>Показываю: <b>${esc(nm)}</b>${per ? ', ' + esc(document.querySelector('#fPer option:checked').textContent.toLowerCase()) : ''}.</p>
+        ${tbl(['Расход', 'Лиды', 'Цена лида', 'Квалы', 'Продажи'], [[fmt(s('cost')) + ' BYN', fmt(s('crm')), fmt(div(s('cost'), s('crm')), 1), fmt(s('qual')), fmt(s('sold'), 1)]])}
+        ${srcHit && srcHit[1] === 'tiktok' ? '<p class="small muted">Расход TikTok в базе неполный, пока нет токена API.</p>' : ''}<div class="acts">${btn('Сбросить фильтры', '', 'reset')}</div>`,
+        after: d => bindActs(d, { reset: show('home', { src: SOURCES.map(x => x.k), period: '14', cab: 'all', mgr: 'all' }) }) };
+    }
+
+    // 7. Кабинеты
+    if (/кабинет|цена|дорог|дешев|окупа|расход|квал/.test(t)) {
+      const st = CABS.filter(c => c.src !== 'none').map(c => ({ c, s: cabStats(c, I) })).map(x => ({ ...x, cpq: div(x.s.cost, x.s.qual), cpl: div(x.s.cost, x.s.crm) })).sort((a, b) => (b.cpq || 0) - (a.cpq || 0));
+      const worst = st[0], best = st[st.length - 1];
+      return { steps: ['читаю ad_daily и лиды по кабинетам', 'считаю цену лида, квала, продажи'], sql: 'SELECT acc, SUM(cost_byn), SUM(leads), SUM(qual) FROM v_campaign_day GROUP BY acc;',
+        html: `<p>Дороже всего квал в <b>${esc(SOURCES.find(x => x.k === worst.c.src).name)} · ${esc(worst.c.name)}</b> — ${fmt(worst.cpq)} BYN. Дешевле всего — <b>${esc(SOURCES.find(x => x.k === best.c.src).name)} · ${esc(best.c.name)}</b>, ${fmt(best.cpq)} BYN.</p>
+          <div style="height:170px;position:relative;background:#fff;border-radius:8px;padding:4px"><canvas></canvas></div>
+          <p class="small muted">Цена квала, BYN, за выбранный период. Курс USD 3,1 — допущение.</p><div class="acts">${btn('Открыть «Кабинеты»', '', 'cab')}${btn('Предложи правки бюджета', '', 'prop')}</div>`,
+        after: d => { bindActs(d, { cab: show('cabinets'), prop: () => ask('Подними бюджет лучшей кампании') });
+          agentCharts.push(new Chart(d.querySelector('canvas'), { type: 'bar', data: { labels: st.map(x => x.c.name), datasets: [{ data: st.map(x => Math.round(x.cpq || 0)), backgroundColor: st.map(x => SOURCES.find(s => s.k === x.c.src).color), borderRadius: 3, maxBarThickness: 14 }] },
+            options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + fmt(c.parsed.x) + ' BYN за квал' } } }, scales: { x: { grid: { color: 'rgba(0,0,0,.06)' } }, y: { grid: { display: false } } } } })); } };
+    }
+
+    // 8. План
+    if (/план|прогноз|успева|успеем/.test(t)) {
+      const p = getPlan(), sm = planSummary();
+      const rows = MGRS.map(mg => { const f = planFact('mgr', mg.id), fc = f.sold / DEC.length * DEC_DAYS, pl = p.mgr[mg.id].sold; return [mg.name, fmt(pl), fmt(f.sold, 1), `<span class="${fc >= pl ? 'ok' : 'bad'}">${fmt(fc)}</span>`]; });
+      return { steps: ['читаю план декабря', `факт за ${DEC.length} дней`, 'прогноз по темпу'],
+        html: `<p>По продажам: факт ${fmt(sm.pct)} % плана за ${DEC.length} из ${DEC_DAYS} дней, прогноз на 31.12 — <b>${fmt(sm.fc)}</b> из ${fmt(sm.plan)}. ${sm.fc >= sm.plan ? 'Успеваем.' : 'Не успеваем: нужно +' + fmt(sm.plan - sm.fc) + ' продаж.'}</p>${tbl(['Менеджер', 'План', 'Факт', 'Прогноз'], rows)}<div class="acts">${btn('Открыть «План / факт»', '', 'plan')}</div>`,
+        after: d => bindActs(d, { plan: show('plan') }) };
+    }
+
+    // 9. Почему просели / что делать
+    if (/почему|упал|просел|снизил|хуже|что делать|сегодня/.test(t)) {
+      if (!P) return { steps: [], html: '<p>Для сравнения нужен прошлый период — выберите 7 или 14 дней.</p>' };
+      const pairs = [['visits', 'qs'], ['qs', 'contacts'], ['contacts', 'siteLeads'], ['crm', 'clean'], ['clean', 'reached'], ['reached', 'qual'], ['qual', 'won'], ['won', 'sold']];
+      const ch = pairs.map(([p0, k]) => { const a = div(sum(k, I), sum(p0, I)), b = div(sum(k, P), sum(p0, P)); return { k, p0, a, b, d: a != null && b ? (a / b - 1) * 100 : null }; }).filter(x => x.d != null).sort((x, y) => x.d - y.d);
+      const w = ch[0];
+      return { steps: ['сравниваю переходы воронки: этот период против прошлого', 'доли, а не штуки, на лидах одного возраста'], sql: 'SELECT stage, SUM(n) FROM funnel_daily WHERE date BETWEEN … GROUP BY stage; -- текущий и прошлый период',
+        html: `<p>Сильнее всего просел переход <b>«${NAME[w.p0]}» → «${NAME[w.k]}»</b>: ${fmt(w.a * 100, 1)} % против ${fmt(w.b * 100, 1)} % (${fmt(w.d)} %).</p>
+          ${tbl(['Переход', 'Сейчас', 'Было', 'Δ'], ch.slice(0, 4).map(x => [`${NAME[x.p0]} → ${NAME[x.k]}`, fmt(x.a * 100, 1) + ' %', fmt(x.b * 100, 1) + ' %', `<span class="${x.d < 0 ? 'bad' : 'ok'}">${x.d > 0 ? '+' : ''}${fmt(x.d, 1)} %</span>`]))}
+          <p><b>Что делать сегодня:</b></p><ol style="margin:0 0 0 18px;padding:0">${ADVICE.map(a => `<li>${esc(a)}</li>`).join('')}</ol>
+          <div class="acts">${btn('Показать этот переход', '', 'show')}</div>`,
+        after: d => bindActs(d, { show: show('home', { cur: w.k, mode: 'p' }) }) };
+    }
+
+    // 10. Мессенджеры
+    if (/мессендж|чат|viber|вайбер|telegram|телеграм|whatsapp|ватсап|instagram|директ инст/.test(t)) {
+      const worst = [...MESSENGERS].sort((a, b) => b.first - a.first)[0];
+      return { steps: ['читаю открытые линии (нужны права imopenlines)'], html: `<p>Медленнее всего отвечаем в <b>${worst.name}</b>: первый ответ ${worst.first} мин. Больше всего без ответа — Viber (31 чат).</p>${tbl(['Канал', 'Чатов', 'Первый ответ', 'Без ответа'], MESSENGERS.map(x => [x.name, x.chats, x.first + ' мин', x.noReply]))}<p class="small muted">Пример: права вебхука imopenlines ещё не выданы.</p><div class="acts">${btn('Открыть', '', 'o')}</div>`,
+        after: d => bindActs(d, { o: show('messengers') }) };
+    }
+    return help();
+  }
+
+  function help() {
+    return { steps: [], html: `<p>Я отвечаю по статистике и готовлю правки. Примеры:</p><ul style="margin:0 0 0 18px;padding:0">
+      <li>кто из менеджеров хуже по скрипту?</li><li>советы Менеджер 2</li><li>покажи Google за 30 дней</li><li>какой кабинет самый дорогой по квалу?</li><li>почему просели продажи?</li><li>план на декабрь: Менеджер 1 — 15 продаж</li><li>подними бюджет лучшей кампании</li></ul>
+      <p class="small muted">В макете ответы считаются по демо-данным; в рабочей версии вопрос уходит выбранному агенту.</p>` };
+  }
+
+  document.getElementById('agentForm').onsubmit = e => { e.preventDefault(); const ta = document.getElementById('agentText'); ask(ta.value); ta.value = ''; };
+  document.getElementById('agentText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('agentForm').requestSubmit(); } });
+  document.getElementById('agentEngine').selectedIndex = Math.max(0, ['claude', 'hermes', 'codex', 'custom'].indexOf(localStorage.getItem('bgm.engine') ? JSON.parse(localStorage.getItem('bgm.engine')) : 'claude'));
+  document.getElementById('agentEngine').onchange = e => localStorage.setItem('bgm.engine', JSON.stringify(['claude', 'hermes', 'codex', 'custom'][e.target.selectedIndex]));
+
+  addBot(`<p>Привет! Я агент по статистике Бегимота и EpicTechno. Спросите про менеджеров, кабинеты, план или попросите показать срез — поставлю фильтры на дашборде.</p><p class="small muted">Макет: ответы по выдуманным данным. Подключается любой агент из терминала (Настройки → Агент).</p>`);
+  window.Agent = { ask };
+})();
