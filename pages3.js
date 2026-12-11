@@ -140,7 +140,7 @@ function crDetail(box, c) {
 
 /* ---------- Мусорные запросы и площадки ---------- */
 PAGES.junk = root => {
-  const rowV = r => { const [, , cost, , leads, junk, q] = r; const jr = leads ? junk / leads : 1; return jr >= .7 || (q === 0 && cost > 40) ? 'bad' : q && cost / q > 120 ? 'mid' : 'good'; };
+  const rowV = r => { if (r[7]) return r[7]; const [, , cost, , leads, junk, q] = r; const jr = leads ? junk / leads : 1; return jr >= .7 || (q === 0 && cost > 40) ? 'bad' : q && cost / q > 120 ? 'mid' : 'good'; };
   const waste = [...SEARCH_TERMS, ...PLACEMENTS].filter(r => rowV(r) === 'bad').reduce((a, r) => a + r[2], 0);
   const total = [...SEARCH_TERMS, ...PLACEMENTS].reduce((a, r) => a + r[2], 0);
   const done = store.get('junkSent', false);
@@ -151,11 +151,11 @@ PAGES.junk = root => {
     <h1>Запросы и площадки</h1>
     <p class="sub">По каким запросам и где показывалась реклама. Мусор — в минус-слова и исключения площадок; применяется только после вашего «Да».</p>
     <div class="verdict bad"><span class="vd-i">${icon('m_trash', 20)}</span><div><div class="vd-h">Мусор съел ${fmt(waste)} BYN — ${fmt(waste / total * 100)} % этих расходов</div>
-      <div class="vd-t">Запросы «б/у», «ремонт», «инструкция», «прокат» и игры-приложения приводят заявки, из которых почти никто не становится квалом.</div>
+      <div class="vd-t">${window.REAL_ON ? `Площадки РСЯ без заявок или с заявкой дороже 2,5× средней (${fmt(REAL.x.placeAvgCpl, 1)} BYN по цели «заявка» в Метрике). Ключевые фразы — по лидам в CRM: мусор = СПАМ и дубли.` : 'Запросы «б/у», «ремонт», «инструкция», «прокат» и игры-приложения приводят заявки, из которых почти никто не становится квалом.'}</div>
       ${done ? `<div class="pill ok" style="margin-top:8px">${icon('m_qual', 13)} Отправлено агенту — ждёт «Да» в разделе «Агент»</div>` : `<button class="btn sm primary" id="jSend">Убрать отмеченное → на «Да»</button>`}</div></div>
     <div class="card mt"><h2>${icon('m_text', 16)} Поисковые запросы</h2>${tblJ(SEARCH_TERMS, 'Запрос')}</div>
     <div class="card mt"><h2>${icon('m_map', 16)} Площадки</h2>${tblJ(PLACEMENTS, 'Площадка')}</div>
-    <div class="caveat">Правило: «мусор» — 70 %+ заявок мусорные или ни одного квала при расходе больше 40 BYN; «дорого» — квал дороже 120 BYN. Запросы — Google Ads и Яндекс Директ; площадки — РСЯ, Demand Gen/YouTube, Audience Network, Pangle.</div>`);
+    <div class="caveat">${window.REAL_ON ? 'Площадки — РСЯ за весь период выгрузки (заявки = цель Метрики, CRM площадку не знает) и сети Google в целом (конверсии Google). Фразы Директа — из utm_term лидов в CRM: расход по фразе не выгружался.' : 'Правило: «мусор» — 70 %+ заявок мусорные или ни одного квала при расходе больше 40 BYN; «дорого» — квал дороже 120 BYN. Запросы — Google Ads и Яндекс Директ; площадки — РСЯ, Demand Gen/YouTube, Audience Network, Pangle.'}</div>`);
   if ($('#jSend')) $('#jSend').onclick = () => { store.set('junkSent', true); render(); };
 };
 

@@ -58,7 +58,7 @@ const Fresh = {
     const t0 = Date.now();
     const done = res => { this.busy = null; updLabel(); render(); return { ...res, sec: Math.max(1, Math.round((Date.now() - t0) / 1000)) }; };
     if (!LOCAL) return (this.busy = new Promise(ok => setTimeout(() => { store.set('lastRefresh', Date.now()); ok(done({ ok: true })); }, 1200)));
-    return (this.busy = api('/api/refresh', {}).then(res => {
+    return (this.busy = api('/api/refresh', { fresh: true }).then(res => {
       if (!res.ok) { this.busy = null; return res; }
       return new Promise(ok => { const sc = document.createElement('script'); sc.src = '/real.js?t=' + Date.now(); sc.onload = () => { applyReal(window.REAL); if (REAL.calls) { CALLS.length = 0; REAL.calls.forEach(c => CALLS.push(c)); } ok(done(res)); }; sc.onerror = () => { this.busy = null; ok({ ok: false, error: 'не загрузился real.js' }); }; document.head.appendChild(sc); });
     }).catch(e => { this.busy = null; return { ok: false, error: String(e) }; }));
@@ -156,7 +156,7 @@ window.AGENT_INTENTS = [
   // Обновить данные / перезапустить анализ
   (t, { btn, bindActs }) => {
     if (!/(обнов|пересчит|перезапуст|запусти обновл)/.test(t) || /кампани|черновик/.test(t)) return null;
-    return { noFresh: true, badge: 'обновляет данные', steps: [LOCAL ? 'пересобираю цифры из базы (build.py)' : 'собираю данные (в макете — имитация)'], sql: LOCAL ? 'POST /api/refresh → python build.py → out/real.js' : 'refresh()',
+    return { noFresh: true, badge: 'обновляет данные', steps: [LOCAL ? 'забираю свежее из Битрикса, Google и Директа (3 дня), пересобираю цифры' : 'собираю данные (в макете — имитация)'], sql: LOCAL ? 'POST /api/refresh {fresh} → collect/run.py (Битрикс, Google, Директ) → merge → build.py → out/real.js' : 'refresh()',
       html: `<p class="upd">Обновляю данные и пересчитываю анализ…</p>`,
       after: d => Fresh.refresh().then(res => {
         const p = d.querySelector('.upd');
@@ -224,10 +224,11 @@ PAGES.history = (orig => root => {
 if (window.REAL_ON) PAGES.home = (orig => root => {
   orig(root);
   const a = REAL.meta.asOf, d = x => x ? x.slice(8, 10) + '.' + x.slice(5, 7) : '—';
-  root.querySelector('h1, .dir-head')?.insertAdjacentHTML('afterend', `<details class="card real-note"><summary>${icon('info', 15)} <b>Реальные данные из базы.</b> CRM по ${d(a.crm)}, Google по ${d(a.google)}, Яндекс и TikTok по ${d(a.yandex)} — дальше сборщик не выгружал. <span class="small muted">Подробнее</span></summary>
+  root.querySelector('h1, .dir-head')?.insertAdjacentHTML('afterend', `<details class="card real-note"><summary>${icon('info', 15)} <b>Реальные данные из базы.</b> CRM по ${d(a.crm)}, Google по ${d(a.google)}, Яндекс по ${d(a.yandex)}, TikTok по ${d(a.tiktok)} — дальше сборщик не выгружал. <span class="small muted">Подробнее</span></summary>
     <ul><li><b>Реальные:</b> расход, показы, клики (Google, Яндекс, TikTok), визиты и квиз с лендингов, все лиды и статусы, дозвон, квалы, продажи, менеджеры, скорость звонка, выполнение скрипта, возражения, тепловая карта звонков, разговоры ↔ CRM, запуски и паузы кампаний.</li>
     <li><b>Оценка:</b> выручка = продажи × средний чек из каталога (мотоблок ${fmt(REAL.meta.avgCheck['мотоблок'])}, ПК ${fmt(REAL.meta.avgCheck['ПК'])} BYN…) — сумм сделок в базе нет. Маржа ${getSet().margin} % от суммы.</li>
-    <li><b>Пока демо:</b> креативы и ассеты, мусорные запросы, ошибки сетей, мессенджеры, очередь «Лиды сейчас» (живая — из Битрикса), доля речи менеджера, «Изменения», план (впишите свой в «Плане»). Meta — расхода в базе нет.</li></ul></details>`);
+    <li><b>Тоже реальные (из снимков кабинетов и расшифровок):</b> «Изменения» и история рекламы (бюджеты, стратегии, запуски, ассеты, версии лендингов), площадки РСЯ и сети Google, ключевые фразы Директа ↔ CRM, ошибки сетей, очередь лидов на ${esc((REAL.x || {}).liveAsOf ? REAL.x.liveAsOf.slice(8, 10) + '.' + REAL.x.liveAsOf.slice(5, 7) + ' ' + REAL.x.liveAsOf.slice(11, 16) : '—')}, когорты квалов, цена ошибок, шаги скрипта, стоп-фразы по ${fmt((REAL.x || {}).transcripts || 0)} расшифровкам, итоги недель.</li>
+    <li><b>Мок ${MOCK_ON() ? '(включён)' : '(выключен)'}:</b> ${(REAL.mockList || []).map(m => esc(m.what)).join(', ')}. На таких страницах — жёлтая плашка «мок». Выключить — Настройки → «Моки».</li></ul></details>`);
 })(PAGES.home);
 
 /* ---------- Рабочая версия: тревоги и советы из реальных данных ---------- */
@@ -262,4 +263,45 @@ if (window.REAL_ON) {
   const tAvg = { ratio: avg(TALK, 'ratio'), payAt: Math.round(avg(TALK, 'payAt')), interrupts: avg(TALK, 'interrupts'), avg: avg(TALK, 'avg') };
   const mAvg = { chats: 0, first: Math.round(avg(MSG_BY_MGR, 'first')), noReply: 0, toLead: 0 };
   MGRS.forEach(m => { TALK[m.id] = TALK[m.id] || { ...tAvg }; MSG_BY_MGR[m.id] = MSG_BY_MGR[m.id] || { ...mAvg }; PLAN_DEF.mgr[m.id] = PLAN_DEF.mgr[m.id] || { qual: 0, sold: 0, revenue: 0 }; TASKS[m.id] = TASKS[m.id] || { open: 0, overdue: 0, onTime: 0, reworkNoTask: 0, stageNoCall: 0, crmMismatch: 0, promisedNotCalled: 0 }; });
+}
+
+/* ---------- Рабочая версия: плашки «мок», подписи под реальные данные, переключатель моков ---------- */
+if (window.REAL_ON) {
+  { const all = PERIODS.find(p => p[0] === 'all'), L = DAYS[DAYS.length - 1]; if (all && L) all[1] = `01.11–${L.slice(8, 10)}.${L.slice(5, 7)}`; }
+  const retext = (root, pairs) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) pairs.forEach(([a, b]) => { if (n.nodeValue.includes(a)) n.nodeValue = n.nodeValue.split(a).join(b); }); };
+  const ML = Object.fromEntries((REAL.mockList || []).map(m => [m.k, m]));
+  render = (orig => () => {
+    orig();
+    const main = $('#main'); if (!main) return;
+    const keys = (MOCK_PAGES[state.page] || []).filter(k => ML[k] && (MOCK_ON() || !['metaCost', 'balances', 'messengers', 'tasks', 'talk'].includes(k)));
+    if (keys.length && !$('.mock-note')) main.querySelector('h1, .dir-head')?.insertAdjacentHTML('afterend', `<div class="mock-note"><span class="pill mid">мок</span> На странице есть подставные цифры: ${keys.map(k => `<b>${esc(ML[k].what)}</b> <span class="muted">(заменим: ${esc(ML[k].real)})</span>`).join('; ')}.</div>`);
+    if (state.page === 'talks') retext(main, [['доля продаж, если шаг сделан', 'доля квалов и продаж, если шаг сделан'], ['Сильнее всего — «поставил дату следующего шага» и «назвал платёж»: с ними продаж в 4–5 раз больше. С них и начинать обучение.', `По ${fmt(REAL.x.stepN)} разобранным звонкам: квал или продажа, если шаг сделан, против пропущен.`],
+      ['Потом купили', 'Потом квал/продажа'], ['«А в месяц сколько?» без ответа — худшая фраза: после неё покупают 4 %. Агент отмечает такие звонки для разбора.', `По ${fmt(REAL.x.transcripts)} расшифровкам: сколько звонков с такой фразой и какая доля этих лидов стала квалом или продажей.`],
+      ['54 лида закрыты не по той причине — часть из них можно вернуть. Список — по кнопке у агента.', 'Статус в CRM против итога разговора по разбору ИИ. «Отказ», а по разговору «думает» — таких можно дожать.'],
+      ['Норма: менеджер говорит не больше половины разговора, платёж — в первые 1,5 минуты, перебивает не чаще раза за звонок. По расшифровкам.', 'Реальные: «платёж назван через» (первое «в месяц» в расшифровке) и средний звонок. Доля речи и перебивания — мок: в расшифровках нет разделения на голоса.']]);
+    if (state.page === 'sales' && SPEED.length) {
+      const cv = [...main.querySelectorAll('.caveat')].find(c => /позвонили за 5 минут/.test(c.textContent));
+      const f = SPEED[0], l = SPEED[SPEED.length - 1], n = SPEED.reduce((a, r) => a + r[1], 0);
+      if (cv) cv.textContent = `Звонок за 5 минут — ${fmt(f[2])} % квалов, позже 3 часов — ${fmt(l[2])} % (${fmt(n)} лидов). Разница есть, но небольшая: скорость — не главная причина потерь. ${fmt(l[1])} лидов ждали звонка дольше 3 часов.`;
+    }
+    if (state.page === 'sales' && REAL.x.banksBySource) {
+      retext(main, [['Рассрочка: банки', 'Рассрочка: одобрение по источнику'], ['Анкет', 'Сделок'], ['Выдано', 'Передано в доставку']]);
+      const th = [...main.querySelectorAll('th')].find(t => t.textContent.trim() === 'Банк'); if (th) th.textContent = 'Источник';
+      const nt = [...main.querySelectorAll('.notice.warn')].find(n => /Отказ банка/.test(n.textContent));
+      const af = REAL.x.afterSale || {};
+      if (nt) nt.innerHTML = `Банк в сделке не записан, поэтому режем по источнику лида. «Одобрено» — сделка не ушла в «Отказ в рассрочке» или «Исполнительные листы». После передачи в доставку провалено ещё ${fmt(af.n || 0)} сделок на ${fmt(af.byn || 0)} BYN.`;
+    }
+    if (state.page === 'messengers') retext(main, [['Без стадии', 'Висят «Новый/Доработать» 3+ дня'], ['Отказ без причины', 'CRM спорит с разговором'], ['Номер без типа (SMS не уйдёт)', 'НБТ после 1 попытки'],
+      ['Без причины отказа нельзя понять, почему не купили; без типа номера робот Битрикса не отправит SMS. Агент присылает менеджеру список раз в день.', 'Реальные цифры из CRM и разбора звонков за весь период базы.']]);
+  })(render);
+  PAGES.settings = (orig => root => {
+    orig(root);
+    const on = MOCK_ON();
+    root.querySelector('h1')?.insertAdjacentHTML('afterend', `<div class="card mt"><div class="toolbar"><h2 style="margin:0">Моки — подставные данные</h2>
+      <label class="small"><input type="checkbox" id="mockOn" ${on ? 'checked' : ''}> показывать моки</label></div>
+      <p class="small muted">Чего нет в данных, пока подставлено правдоподобно, чтобы все экраны работали. Каждый мок исчезнет, когда подключим настоящий источник.</p>
+      <div class="tbl-wrap"><table class="met-t"><thead><tr><th class="nosort">Что подставлено</th><th class="nosort">Где видно</th><th class="nosort">Чем заменим</th></tr></thead><tbody>
+      ${(REAL.mockList || []).map(m => `<tr><td>${esc(m.what)}</td><td>${esc(m.where)}</td><td>${esc(m.real)}</td></tr>`).join('')}</tbody></table></div></div>`);
+    const cb = root.querySelector('#mockOn'); if (cb) cb.onchange = () => { store.set('mocks', cb.checked); location.reload(); };
+  })(PAGES.settings);
 }

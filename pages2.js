@@ -1,5 +1,7 @@
 'use strict';
 /* Разделы: Лиды сейчас, Анализ продаж, Итоги недели, Агент + дополнения к старым разделам. Данные — data2.js (выдуманные). */
+/* Подписи оси X — в 2–3 строки по словам, а не наискосок (только вид) */
+function tickWrap(v) { const s = String(this.getLabelForValue(v)), out = []; let cur = ''; for (const w of s.split(' ')) { if (cur && (cur + ' ' + w).length > 11) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) out.push(cur); return out.length > 1 ? out : s; }
 
 Object.assign(ICONS, {
   leads: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 .8-3.3 2-4.5.3 1.6 1 2.5 2 3 0-3 .2-5.8 1-8.5z"/>',
@@ -44,7 +46,7 @@ PAGES.leads = root => {
     <h1>Лиды сейчас</h1>
     <p class="sub">Агент оценивает каждую заявку по правилам — горячий, тёплый, холодный — ставит приоритет и предлагает, кому отдать. Раздача и SMS — только после «Да».</p>
     <div class="toolbar"><div class="seg" id="lpSeg">${LP.map(([k, n]) => `<button data-k="${k}" class="${per === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <span class="grow"></span><span class="updated" id="lpUpd">данные на ${NOW.t}</span><button class="btn sm" id="lpRefresh">${icon('refresh', 13)}<span>Обновить за ${LP.find(x => x[0] === per)[1].toLowerCase()}</span></button></div>
+      <span class="grow"></span><span class="updated" id="lpUpd">данные на ${window.REAL_X && REAL_X.liveAsOf ? REAL_X.liveAsOf.slice(8, 10) + '.' + REAL_X.liveAsOf.slice(5, 7) + ' ' + REAL_X.liveAsOf.slice(11, 16) : NOW.t}</span><button class="btn sm" id="lpRefresh">${icon('refresh', 13)}<span>Обновить за ${LP.find(x => x[0] === per)[1].toLowerCase()}</span></button></div>
     <div class="kpis lead-kpis">
       <div class="kpi"><div class="l">Новых заявок</div><div class="v num">${list.length}</div><div class="d muted">за ${LP.find(x => x[0] === per)[1].toLowerCase()}</div></div>
       <div class="kpi"><div class="l">${tempPill('hot')}</div><div class="v num">${cnt('hot')}</div><div class="d muted">звонок за ${REG().firstCallVip} мин</div></div>
@@ -123,7 +125,7 @@ PAGES.sales = root => {
       </tbody></table></div><div class="caveat">ROMI = (выручка × маржа − расход) / расход. ДРР — доля расходов на рекламу в выручке. Чёрная риска на полосе — где должны быть сегодня.</div></div>`);
   chart($('#spd'), { type: 'bar', data: { labels: SPEED.map(x => x[0]), datasets: [{ label: 'Доля квалов, %', data: SPEED.map(x => x[2]), backgroundColor: SPEED.map((x, i) => seqColor(1 - i / 7)), borderRadius: 4, maxBarThickness: 44 }] },
     options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${fmt(c.parsed.y, 1)} % квалов · ${SPEED[c.dataIndex][1]} лидов` } } },
-      scales: { x: { grid: { display: false } }, y: { grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => v + ' %' } } } } });
+      scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: false, callback: (v, i) => { const s = SPEED[i][0], f = s.indexOf(' '), k = f > 3 && /^\D+$/.test(s.slice(0, f)) ? f : s.lastIndexOf(' '); return k > 0 ? [s.slice(0, k), s.slice(k + 1)] : s; } } }, y: { grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => v + ' %' } } } } });
   root.querySelectorAll('#cohSeg button').forEach(b => b.onclick = () => { state.cohMode = b.dataset.m; render(); });
 };
 // Последовательная шкала: один синий тон, светлый → тёмный
@@ -308,7 +310,7 @@ PAGES.funnels = root => {
     const steps = FSTEPS.filter(st => st.k !== 'clicks');
     chart($('#fsSurv'), { type: 'line', data: { labels: ['Клики', ...steps.map(s => s.n)], datasets: SRCS.filter(x => x.k !== 'none' && F[x.k].clicks).map(x => ({ label: x.name, data: [1000, ...steps.map(s => F[x.k][s.k] == null ? null : +(F[x.k][s.k] / F[x.k].clicks * 1000).toPrecision(3))], borderColor: x.color, backgroundColor: x.color, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2 })) },
       options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, c.parsed.y < 10 ? 2 : 0)} из 1 000` } } },
-        scales: { x: { grid: { display: false }, ticks: { maxRotation: 40, minRotation: 0, autoSkip: false, font: { size: 10.5 } } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: false, font: { size: 10.5 }, callback: tickWrap } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
     return;
   }
   // Одна площадка → кабинет / тип рекламы → кампания → креатив
@@ -457,7 +459,7 @@ function fsNodeView(body, I, mode, SRCS, F) {
     const steps = FSTEPS.filter(st => st.k !== 'clicks');
     chart($('#fsKids'), { type: 'line', data: { labels: ['Клики', ...steps.map(x => x.n)], datasets: kids.filter(k => k.o.clicks).map((k, i) => ({ label: k.name, data: [1000, ...steps.map(x => k.o[x.k] == null ? null : +(k.o[x.k] / k.o.clicks * 1000).toPrecision(3))], borderColor: KID_COLORS[i % KID_COLORS.length], backgroundColor: KID_COLORS[i % KID_COLORS.length], borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: .2 })) },
       options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y, c.parsed.y < 10 ? 2 : 0)} из 1 000` } } },
-        scales: { x: { grid: { display: false }, ticks: { maxRotation: 40, autoSkip: false, font: { size: 10.5 } } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
+        scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: false, font: { size: 10.5 }, callback: tickWrap } }, y: { type: 'logarithmic', min: .1, max: 1000, grid: { color: gridColor }, border: { display: false }, ticks: { callback: v => [1000, 100, 10, 1, .1].includes(v) ? fmt(v, v < 1 ? 1 : 0) : '' } } } } });
   }
 }
 

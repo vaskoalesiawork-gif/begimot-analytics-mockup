@@ -3,6 +3,7 @@
 'use strict';
 function applyReal(R) {
   const swap = (arr, items) => { arr.length = 0; items.forEach(x => arr.push(x)); };
+  if (R.meta && R.meta.days && R.meta.days.length) swap(DAYS, R.meta.days);  // окно дат — из базы, а не 40 дней макета
   const rekey = (obj, arr) => { Object.keys(obj).forEach(k => delete obj[k]); arr.forEach(x => obj[x.id] = x); };
   swap(CABS, R.cabs.map(c => ({ ...c, p: [], bal: null })));
   rekey(CAB, CABS);
