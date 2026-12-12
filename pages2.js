@@ -86,7 +86,7 @@ PAGES.leads = root => {
       </div>
     </div>`);
   root.querySelectorAll('#lpSeg button').forEach(b => b.onclick = () => { state.lp = b.dataset.k; render(); });
-  $('#lpRefresh').onclick = () => { const b = $('#lpRefresh'); b.disabled = true; b.classList.add('busy'); setTimeout(() => { b.disabled = false; b.classList.remove('busy'); $('#lpUpd').textContent = 'обновлено только что · ' + list.length + ' заявок'; }, 900); };
+  $('#lpRefresh').onclick = () => { const b = $('#lpRefresh'); b.disabled = true; b.classList.add('busy'); setTimeout(() => { b.disabled = false; b.classList.remove('busy'); const u = $('#lpUpd'); if (u) u.textContent = 'обновлено только что · ' + list.length + ' заявок'; }, 900); };
   const apply = only => { const d = store.get('leadsDone', {}); plan.filter(p => !only || p.T.t === 'hot').forEach(p => d[p.l.id] = p.to); store.set('leadsDone', d); render(); };
   if ($('#lpYes')) { $('#lpYes').onclick = () => apply(false); $('#lpHot').onclick = () => apply(true); $('#lpNo').onclick = () => { $('.agent-prop').remove(); }; }
 };

@@ -797,3 +797,6 @@ tr.click:focus-visible td { background: var(--accent-bg); }
   .agent { height: 100vh; height: 100dvh; }
   .agent-head .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; align-items: center; }
 }
+
+/* v30: скрытый список выбора агента (.sr-only, absolute) держим внутри шапки агента — иначе он вылезает за край страницы */
+.agent-head { position: relative; }
