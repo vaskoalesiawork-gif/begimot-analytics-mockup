@@ -800,3 +800,24 @@ tr.click:focus-visible td { background: var(--accent-bg); }
 
 /* v30: скрытый список выбора агента (.sr-only, absolute) держим внутри шапки агента — иначе он вылезает за край страницы */
 .agent-head { position: relative; }
+
+/* Продажи глубже (рабочая версия, real-sales.js) */
+.fc-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.fc-t { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--surface); }
+.fc-l { font-size: 12px; color: var(--text-2); }
+.fc-v { font-size: 22px; font-weight: 600; margin: 2px 0; }
+.fairt td .prog { display: inline-block; width: 110px; vertical-align: middle; margin-right: 6px; }
+.fairt tr.sub > td { background: var(--surface-2); }
+.fairt tr.sub table { width: auto; }
+.hours { display: grid; gap: 3px; overflow-x: auto; }
+.hrow { display: grid; grid-template-columns: 150px repeat(24, minmax(12px, 1fr)); gap: 2px; align-items: center; }
+.hrow .hn { font-size: 12px; color: var(--text-2); }
+.hrow i { display: block; height: 18px; border-radius: 3px; }
+.hrow.hx i { height: auto; background: none; font-style: normal; font-size: 10px; color: var(--text-3); text-align: left; }
+@media (max-width: 760px) {
+  .fc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hrow { grid-template-columns: 96px repeat(24, minmax(9px, 1fr)); }
+  .hrow .hn { font-size: 11px; }
+}
+.fairt th { white-space: normal; }
+.fairt td .prog { width: 80px; }

@@ -414,7 +414,7 @@ PAGES.managers = root => {
       <td class="${cls(r.first, R.firstCall, R.firstCall * 4, true)}">${r.first} мин</td><td class="${cls(r.le15, 60, 25)}">${r.le15} %</td>
       <td class="${cls(r.reach, R.reach, R.reach - 10)}">${fmt(r.reach)} %</td><td class="${cls(r.att, R.attempts, 1.5)}">${fmt(r.att, 1)}</td>
       <td class="${cls(r.nbt1, R.nbt1, R.nbt1 + 15, true)}">${r.nbt1} %</td><td class="${cls(r.script, R.script, R.script - 20)}">${fmt(r.script)} %</td>
-      <td>${fmt(r.qual)}</td><td>${fmt(r.sold, 1)}</td><td>${fmt(r.revenue)}</td><td>${planCell(planFact('mgr', r.id).sold, plan.mgr[r.id]?.sold)}</td></tr>`).join('')}</tbody></table></div>
+      <td>${fmt(r.qual)}</td><td>${fmt(r.sold, 1)}</td><td>${fmt(r.revenue)}</td><td>${planCell(planFact('mgr', r.id).sold, plan.mgr[r.id]?.sold, window.FC_SOLD ? FC_SOLD(r.id) : null)}</td></tr>`).join('')}</tbody></table></div>
       <div class="legend reg-leg"><span class="ok">● в норме</span><span class="mid">● на грани</span><span class="bad">● хуже регламента</span><span class="muted">пороги — в «Настройках»</span></div><div class="caveat">Скорость, попытки и НБТ — по звонкам Битрикса; «Скрипт» — средний % выполнения 8 шагов по разбору звонков ИИ. План — декабрь.</div>
     </div>
     <div id="mcard"></div>`);
@@ -540,9 +540,9 @@ function planFact(kind, id) {
   const S = k => { const saved = state.src; state.src = srcs; const v = sum(k, DEC, all); state.src = saved; return v; };
   return kind === 'mgr' ? { qual: S('qual'), sold: S('sold'), revenue: S('revenue') } : { budget: S('cost'), leads: S('crm') };
 }
-function planCell(fact, plan) {
+function planCell(fact, plan, ov) {
   if (!plan) return '—';
-  const fc = fact / DEC.length * DEC_DAYS, ok = fc >= plan;
+  const fc = ov != null ? ov : fact / DEC.length * DEC_DAYS, ok = fc >= plan;
   return `<span class="${ok ? 'ok' : 'bad'}" title="Прогноз на 31.12: ${fmt(fc)}">${fmt(fact / plan * 100)} %</span>`;
 }
 function planSummary() {
@@ -552,14 +552,15 @@ function planSummary() {
 }
 PAGES.plan = root => {
   const p = getPlan(), t = DEC.length / DEC_DAYS * 100;
-  const prog = (fact, plan, inv) => { if (fact == null || isNaN(fact)) return `<td style="min-width:140px"><div class="prog"><b style="left:${t}%"></b></div></td><td class="muted">—</td><td class="muted">—</td><td><span class="pill neutral" title="Сборщик не выгружает данные этого кабинета">нет данных</span></td>`; const fc = fact / DEC.length * DEC_DAYS; const ok = inv ? fc <= plan : fc >= plan; const w = Math.min(100, fact / plan * 100);
+  // ov — прогноз с дозреванием лидов (рабочая версия, real-sales.js); без него — «факт / прошло дней × дней в месяце»
+  const prog = (fact, plan, inv, ov) => { if (fact == null || isNaN(fact)) return `<td style="min-width:140px"><div class="prog"><b style="left:${t}%"></b></div></td><td class="muted">—</td><td class="muted">—</td><td><span class="pill neutral" title="Сборщик не выгружает данные этого кабинета">нет данных</span></td>`; const fc = ov != null ? ov : fact / DEC.length * DEC_DAYS; const ok = inv ? fc <= plan : fc >= plan; const w = Math.min(100, fact / plan * 100);
     return `<td style="min-width:140px"><div class="prog"><i style="width:${w}%;background:${ok ? '#0aac23' : '#dc3c3d'}"></i><b style="left:${t}%"></b></div></td><td>${fmt(fact)}</td><td class="${ok ? 'ok' : 'bad'}">${fmt(fc)}</td><td>${ok ? `<span class="pill ok">${icon('check', 12)} в темпе</span>` : `<span class="pill no">${icon('x', 12)} ${inv ? 'перерасход' : 'отстаёт'} ${fmt(Math.abs(plan - fc))}</span>`}</td>`; };
   const inp = (kind, id, k, v) => `<input class="planin" data-kind="${kind}" data-id="${id}" data-k="${k}" value="${v}" inputmode="numeric">`;
   root.insertAdjacentHTML('beforeend', `
     <h1>План / факт · декабрь 2026</h1><p class="sub">Прошло ${DEC.length} из ${DEC_DAYS} дней. Чёрная риска — где должен быть факт сегодня. План меняется прямо в таблице или строкой агента («план на декабрь: Менеджер 1 — 15 продаж»).</p>
     <div class="card"><h2>Менеджеры</h2><div class="tbl-wrap"><table><thead><tr><th class="nosort">Менеджер</th><th class="nosort">Показатель</th><th class="nosort">План</th><th class="nosort">Выполнение</th><th class="nosort">Факт</th><th class="nosort">Прогноз на 31.12</th><th class="nosort">Статус</th></tr></thead><tbody>
       ${MGRS.map(m => { const f = planFact('mgr', m.id), pl = p.mgr[m.id]; return [['qual', 'Квалы'], ['sold', 'Продажи'], ['revenue', 'Выручка, BYN']].map(([k, n], j) =>
-        `<tr>${j === 0 ? `<td rowspan="3"><b>${m.name}</b></td>` : ''}<td>${n}</td><td>${inp('mgr', m.id, k, pl[k])}</td>${prog(f[k], pl[k])}</tr>`).join(''); }).join('')}
+        `<tr>${j === 0 ? `<td rowspan="3"><b>${m.name}</b></td>` : ''}<td>${n}</td><td>${inp('mgr', m.id, k, pl[k])}</td>${prog(f[k], pl[k], false, k === 'sold' && window.FC_SOLD ? FC_SOLD(m.id) : null)}</tr>`).join(''); }).join('')}
     </tbody></table></div></div>
     <div class="card mt"><h2>Кабинеты</h2><div class="tbl-wrap"><table><thead><tr><th class="nosort">Кабинет</th><th class="nosort">Показатель</th><th class="nosort">План</th><th class="nosort">Выполнение</th><th class="nosort">Факт</th><th class="nosort">Прогноз на 31.12</th><th class="nosort">Статус</th></tr></thead><tbody>
       ${CABS.filter(c => c.src !== 'none').map(c => { const f = planFact('cab', c.id), pl = p.cab[c.id]; return [['budget', 'Бюджет, BYN', true], ['leads', 'Лиды CRM']].map(([k, n, inv], j) =>
