@@ -584,6 +584,11 @@ const CH_MIN = { days: 7, leads: 30, same: 5 };
 function chVerdict(c) {
   if (!c.a || c.afterDays < CH_MIN.days || c.afterLeads < CH_MIN.leads)
     return { v: 'early', why: `после изменения ${c.afterDays || 0} дн. и ${c.afterLeads || 0} заявок — нужно ${CH_MIN.days} дней и ${CH_MIN.leads} заявок` };
+  const w = c.sameAge && !c.sameAge.early && c.sameAge.w;  // доля квалов на лидах одного возраста, интервалы Уилсона 95 %
+  if (w && w.v !== 'early') {
+    const iv = x => `${fmt(x[0], 1)}–${fmt(x[1], 1)} %`;
+    return { v: w.v, k: 'qual', why: `квалы до ${iv(w.b)}, после ${iv(w.a)}: ${w.why}` };
+  }
   const k = c.a.cpq != null && c.b.cpq != null ? 'cpq' : 'cpl', d = (c.a[k] - c.b[k]) / c.b[k] * 100;
   const nm = k === 'cpq' ? 'цена квала' : 'цена лида';
   if (Math.abs(d) < CH_MIN.same) return { v: 'same', k, d, why: `${nm} ${fmt(d, 1)} % — в пределах ±${CH_MIN.same} %` };
@@ -611,9 +616,11 @@ function chConclusion(c, V) {
   const nm = ([k, d]) => `${MDEF[k].n.replace(/, .*$/, '')} ${d.txt}`;
   const up = top('up'), dn = top('down');
   const mv = up && dn ? `${nm(up)}, но ${nm(dn).toLowerCase()}` : up ? nm(up) : dn ? nm(dn) : '';
-  const money = `${V.k === 'cpq' ? 'цена квала' : 'цена лида'} ${fmt(c.b[V.k])} → ${fmt(c.a[V.k])} BYN`;
-  if (V.v === 'same') return `${mv ? mv + '; при этом ' : ''}${money} — по деньгам без изменений.`;
-  return `${mv ? mv + ' → ' : ''}${money}: ${V.v === 'better' ? 'лучше' : 'хуже'} по деньгам.`;
+  const mk = V.k === 'qual' ? (c.b.cpq != null && c.a.cpq != null ? 'cpq' : 'cpl') : V.k;  // вердикт по доле квалов — деньги показываем ценой
+  const money = c.b[mk] != null && c.a[mk] != null ? `${mk === 'cpq' ? 'цена квала' : 'цена лида'} ${fmt(c.b[mk])} → ${fmt(c.a[mk])} BYN` : 'цена — нет данных';
+  const by = V.k === 'qual' ? 'по доле квалов' : 'по деньгам';
+  if (V.v === 'same') return `${mv ? mv + '; при этом ' : ''}${money} — ${by} без изменений.`;
+  return `${mv ? mv + ' → ' : ''}${money}: ${V.v === 'better' ? 'лучше' : 'хуже'} ${by}.`;
 }
 PAGES.changes = root => {
   const all = chAll(), f = state.chFilter || 'all', lay = state.chLayer || 'all';
