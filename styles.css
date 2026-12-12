@@ -785,3 +785,15 @@ tr.click:focus-visible td { background: var(--accent-bg); }
   main { padding: 4px 12px 32px; }
   .agent-input textarea { font-size: 16px; }
 }
+
+/* v28 телефон: страница прокручивается целиком (шапка с фильтрами уезжает вверх), меню остаётся сверху */
+.opt-inline { display: none; }
+@container (max-width: 1000px) { .opt-inline { display: block; } }
+@media (max-width: 900px) {
+  .app, .app.agent-open { height: auto; min-height: 100vh; min-height: 100dvh; }
+  .main-wrap { height: auto; display: block; }
+  main { overflow: visible; }
+  .side { position: sticky; top: 0; z-index: 35; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 28px; }
+  .agent { height: 100vh; height: 100dvh; }
+  .agent-head .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; align-items: center; }
+}

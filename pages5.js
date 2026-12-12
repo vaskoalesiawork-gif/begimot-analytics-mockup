@@ -226,7 +226,7 @@ if (window.REAL_ON) PAGES.home = (orig => root => {
   const a = REAL.meta.asOf, d = x => x ? x.slice(8, 10) + '.' + x.slice(5, 7) : '—';
   root.querySelector('h1, .dir-head')?.insertAdjacentHTML('afterend', `<details class="card real-note"><summary>${icon('info', 15)} <b>Реальные данные из базы.</b> CRM по ${d(a.crm)}, Google по ${d(a.google)}, Яндекс по ${d(a.yandex)}, TikTok по ${d(a.tiktok)} — дальше сборщик не выгружал. <span class="small muted">Подробнее</span></summary>
     <ul><li><b>Реальные:</b> расход, показы, клики (Google, Яндекс, TikTok), визиты и квиз с лендингов, все лиды и статусы, дозвон, квалы, продажи, менеджеры, скорость звонка, выполнение скрипта, возражения, тепловая карта звонков, разговоры ↔ CRM, запуски и паузы кампаний.</li>
-    <li><b>Оценка:</b> выручка = продажи × средний чек из каталога (мотоблок ${fmt(REAL.meta.avgCheck['мотоблок'])}, ПК ${fmt(REAL.meta.avgCheck['ПК'])} BYN…) — сумм сделок в базе нет. Маржа ${getSet().margin} % от суммы.</li>
+    <li><b>Выручка:</b> суммы сделок из Битрикса (стадия «Передано в доставку»). Если у сделки суммы нет — средний чек из каталога (мотоблок ${fmt(REAL.meta.avgCheck['мотоблок'])}, ПК ${fmt(REAL.meta.avgCheck['ПК'])} BYN…). Маржа ${getSet().margin} % от суммы.</li>
     <li><b>Тоже реальные (из снимков кабинетов и расшифровок):</b> «Изменения» и история рекламы (бюджеты, стратегии, запуски, ассеты, версии лендингов), площадки РСЯ и сети Google, ключевые фразы Директа ↔ CRM, ошибки сетей, очередь лидов на ${esc((REAL.x || {}).liveAsOf ? REAL.x.liveAsOf.slice(8, 10) + '.' + REAL.x.liveAsOf.slice(5, 7) + ' ' + REAL.x.liveAsOf.slice(11, 16) : '—')}, когорты квалов, цена ошибок, шаги скрипта, стоп-фразы по ${fmt((REAL.x || {}).transcripts || 0)} расшифровкам, итоги недель.</li>
     <li><b>Мок ${MOCK_ON() ? '(включён)' : '(выключен)'}:</b> ${(REAL.mockList || []).map(m => esc(m.what)).join(', ')}. На таких страницах — жёлтая плашка «мок». Выключить — Настройки → «Моки».</li></ul></details>`);
 })(PAGES.home);
@@ -284,7 +284,16 @@ if (window.REAL_ON) {
       const f = SPEED[0], l = SPEED[SPEED.length - 1], n = SPEED.reduce((a, r) => a + r[1], 0);
       if (cv) cv.textContent = `Звонок за 5 минут — ${fmt(f[2])} % квалов, позже 3 часов — ${fmt(l[2])} % (${fmt(n)} лидов). Разница есть, но небольшая: скорость — не главная причина потерь. ${fmt(l[1])} лидов ждали звонка дольше 3 часов.`;
     }
-    if (state.page === 'sales' && REAL.x.banksBySource) {
+    if (state.page === 'sales' && REAL.x.scoring && REAL.x.scoring.length) {
+      const card = [...main.querySelectorAll('.card')].find(c => /Рассрочка: банки/.test(c.querySelector('h2')?.textContent || ''));
+      const S = REAL.x.scoring, T = S.find(r => r.name === 'Всего') || {}, af = REAL.x.afterSale || {};
+      const pc = (a, b) => b ? fmt(a / b * 100) + ' %' : '—';
+      const cls = r => { const d = r.yes + r.no; if (!d) return ''; const v = r.yes / d; return v >= .7 ? 'ok' : v < .55 ? 'bad' : 'mid'; };
+      if (card) card.innerHTML = `<h2>Скоринг: как банк одобряет анкеты</h2>
+        <div class="tbl-wrap"><table><thead><tr><th class="nosort">Источник</th><th class="nosort">Ушло в скоринг</th><th class="nosort">Одобрено</th><th class="nosort">Отказ банка</th><th class="nosort">Ждут</th><th class="nosort opt">Ответ банка, ч</th><th class="nosort">В доставку</th></tr></thead><tbody>
+        ${S.map(r => `<tr class="${r.name === 'Всего' ? 'tot' : ''}"><td>${r.name === 'Всего' ? '<b>Всего</b>' : esc(r.name)}</td><td class="num">${r.sent}</td><td class="num ${cls(r)}">${pc(r.yes, r.yes + r.no)}</td><td class="num">${r.no}</td><td class="num">${r.wait}</td><td class="num opt">${r.hrs == null ? '—' : fmt(r.hrs, 1)}</td><td class="num">${r.paid}</td></tr>`).join('')}</tbody></table></div>
+        <div class="notice small" style="margin:10px 0 0">«Одобрено» — доля от анкет, по которым банк уже ответил («Анкета одобрена» или дальше против «Отказ в рассрочке» / «Исполнительные листы»). Ответ банка — медиана от входа в «Скоринг» до решения${T.hrsN ? ` (${T.hrsN} сделок с историей)` : ''}. Одобрили, но клиент отказался — ${fmt(T.afterNo || 0)}. После передачи в доставку провалено ${fmt(af.n || 0)} сделок на ${fmt(af.byn || 0)} BYN.</div>`;
+    } else if (state.page === 'sales' && REAL.x.banksBySource) {
       retext(main, [['Рассрочка: банки', 'Рассрочка: одобрение по источнику'], ['Анкет', 'Сделок'], ['Выдано', 'Передано в доставку']]);
       const th = [...main.querySelectorAll('th')].find(t => t.textContent.trim() === 'Банк'); if (th) th.textContent = 'Источник';
       const nt = [...main.querySelectorAll('.notice.warn')].find(n => /Отказ банка/.test(n.textContent));

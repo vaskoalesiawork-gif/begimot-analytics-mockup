@@ -61,7 +61,7 @@ PAGES.leads = root => {
     <div class="card mt"><div class="tbl-wrap"><table class="leads"><thead><tr><th class="nosort">#</th><th class="nosort">Заявка</th><th class="nosort">Оценка</th><th class="nosort">Товар</th><th class="nosort opt">Откуда</th><th class="nosort opt">Почему так</th><th class="nosort">Статус</th><th class="nosort">Кому</th></tr></thead><tbody>
       ${list.map(l => ({ l, T: leadTemp(l) })).sort((a, b) => (b.l.wait != null) - (a.l.wait != null) || b.T.s - a.T.s).map(({ l, T }, i) => {
         const d = done[l.id], w = l.wait != null && !d;
-        return `<tr><td class="muted">${i + 1}</td><td><b>${l.id}</b><div class="small muted">${l.t} · ${ago(l.mins)} назад</div></td>
+        return `<tr><td class="muted">${i + 1}</td><td><b>${l.id}</b><div class="small muted">${l.t} · ${ago(l.mins)} назад</div><div class="small muted opt-inline">${esc(CAB[l.cab].name)}${l.sig.length ? ' · ' + l.sig.slice(0, 2).map(k => (SR[k] > 0 ? '+' : '') + SR[k] + ' ' + esc(SRN[k].split(' (')[0])).join(', ') : ''}</div></td>
         <td>${tempPill(T.t)}<div class="score"><i style="width:${T.s}%;background:${TEMP[T.t][1]}"></i></div><span class="small muted">${T.s} баллов</span></td>
         <td>${esc(l.product)}<div class="small muted">${fmt(l.price)} BYN</div></td>
         <td class="opt"><span class="cab">${logo(SRC[CAB[l.cab].src])}${esc(CAB[l.cab].name)}</span></td>

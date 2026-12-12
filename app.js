@@ -155,7 +155,7 @@ function render() {
   save();
   window.Agent && Agent.sync();
 }
-window.addEventListener('hashchange', () => { state.page = location.hash.replace('#/', '') || 'home'; render(); $('#main').scrollTop = 0; });
+window.addEventListener('hashchange', () => { state.page = location.hash.replace('#/', '') || 'home'; render(); $('#main').scrollTop = 0; window.scrollTo(0, 0); });
 function go(page) { if (location.hash !== '#/' + page) location.hash = '#/' + page; else render(); }
 
 /* ---------- Тревоги и советы ---------- */
@@ -552,7 +552,7 @@ function planSummary() {
 }
 PAGES.plan = root => {
   const p = getPlan(), t = DEC.length / DEC_DAYS * 100;
-  const prog = (fact, plan, inv) => { const fc = fact / DEC.length * DEC_DAYS; const ok = inv ? fc <= plan : fc >= plan; const w = Math.min(100, fact / plan * 100);
+  const prog = (fact, plan, inv) => { if (fact == null || isNaN(fact)) return `<td style="min-width:140px"><div class="prog"><b style="left:${t}%"></b></div></td><td class="muted">—</td><td class="muted">—</td><td><span class="pill neutral" title="Сборщик не выгружает данные этого кабинета">нет данных</span></td>`; const fc = fact / DEC.length * DEC_DAYS; const ok = inv ? fc <= plan : fc >= plan; const w = Math.min(100, fact / plan * 100);
     return `<td style="min-width:140px"><div class="prog"><i style="width:${w}%;background:${ok ? '#0aac23' : '#dc3c3d'}"></i><b style="left:${t}%"></b></div></td><td>${fmt(fact)}</td><td class="${ok ? 'ok' : 'bad'}">${fmt(fc)}</td><td>${ok ? `<span class="pill ok">${icon('check', 12)} в темпе</span>` : `<span class="pill no">${icon('x', 12)} ${inv ? 'перерасход' : 'отстаёт'} ${fmt(Math.abs(plan - fc))}</span>`}</td>`; };
   const inp = (kind, id, k, v) => `<input class="planin" data-kind="${kind}" data-id="${id}" data-k="${k}" value="${v}" inputmode="numeric">`;
   root.insertAdjacentHTML('beforeend', `
