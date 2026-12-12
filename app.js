@@ -691,6 +691,7 @@ CREATE TRIGGER change_no_delete BEFORE DELETE ON change
       <div class="form-row"><span>Кабинет, кампания или страница</span><input id="nWhere" placeholder="TikTok · BEGiMOT.TT · Трициклы"></div>
       <div class="form-row"><span>Было</span><input id="nWas"></div>
       <div class="form-row"><span>Стало</span><input id="nNow"></div>
+      <div class="form-row"><span>Зачем</span><input id="nWhy" placeholder="цена квала выросла, проверяем новый креатив"></div>
       <div class="form-row"><span>Чего ждём</span><input id="nExp" placeholder="CTR выше, цена квала не выше"></div>
       <div class="acts"><button class="btn sm good" id="nSave">Записать</button><button class="btn sm ghost" id="nCancel">Отмена</button>
         <span class="small muted">Запись нельзя изменить или удалить — только новая «Поправка к №N». В макете сохраняется в этом браузере.</span></div></div>`;
@@ -699,7 +700,7 @@ CREATE TRIGGER change_no_delete BEFORE DELETE ON change
       const where = $('#nWhere').value.trim(), was = $('#nWas').value.trim(), now = $('#nNow').value.trim();
       if (!where || !now) { $('#nWhere').focus(); $('#nWhere').setAttribute('aria-invalid', !where); return; }
       const added = store.get('changesAdded', []), id = Math.max(...chAll().map(c => c.id)) + 1;
-      added.push({ id, d: DAYS[DAYS.length - 1] === '2026-12-10' ? '2026-12-11' : DAYS[DAYS.length - 1], sys: $('#nSys').value, by: 'вы (макет)', layer: $('#nLayer').value, where, was: was || '—', now, expect: $('#nExp').value.trim() || '—', afterDays: 0, afterLeads: 0, site: 'both', product: 'all' });
+      added.push({ id, d: DAYS[DAYS.length - 1] === '2026-12-10' ? '2026-12-11' : DAYS[DAYS.length - 1], sys: $('#nSys').value, by: 'вы (макет)', layer: $('#nLayer').value, where, was: was || '—', now, why: $('#nWhy').value.trim(), expect: $('#nExp').value.trim() || '—', afterDays: 0, afterLeads: 0, site: 'both', product: 'all' });
       store.set('changesAdded', added); state.chOpen = id; state.chFilter = 'all'; state.chLayer = 'all'; render();
     };
     $('#nWhere').focus();
@@ -719,7 +720,8 @@ function chCard(c, V, mx) {
     <div class="ch-card-r">
       <div class="form-row"><span>Кто</span><b>${esc(c.by)}</b></div>
       <div class="form-row"><span>Где</span><b>${logo(s)} ${esc(c.where)}</b></div>
-      <div class="form-row"><span>Ждали</span><b>${esc(c.expect)}</b></div>
+      <div class="form-row"><span>Зачем</span><b>${c.why ? esc(c.why) : '<span class="muted">не записано</span>'}</b></div>
+      <div class="form-row"><span>Ждали</span><b>${c.expect ? esc(c.expect) : '<span class="muted">не записано</span>'}</b></div>
       <div class="form-row"><span>Вердикт</span><b>${verdPill(V.v)}</b></div>
       <div class="small muted" style="margin:4px 0 8px">Правило: ${esc(V.why)}.</div>
       ${mx.length ? `<div class="notice warn small">В те же 7 дней там же было изменение №${mx.join(', №')} — результат смешан, вывод ненадёжен.</div>` : ''}
