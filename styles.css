@@ -821,3 +821,12 @@ tr.click:focus-visible td { background: var(--accent-bg); }
 }
 .fairt th { white-space: normal; }
 .fairt td .prog { width: 80px; }
+/* Проверки без ИИ */
+.ck .ck-area td { background: var(--bg-2, #f4f5f7); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; color: var(--muted, #667); }
+.ck td { vertical-align: top; }
+.ck-det { margin: 4px 0 0; padding-left: 16px; }
+.ck-det li { margin: 2px 0; }
+.ck { width: 100%; table-layout: fixed; }
+.ck th, .ck td { text-align: left; white-space: normal; }
+.ck th:nth-child(1) { width: 52px; } .ck th:nth-child(3) { width: 26%; } .ck th:nth-child(4) { width: 150px; }
+@media (max-width: 700px) { .ck th:nth-child(3), .ck td:nth-child(3) { display: none; } .ck th:nth-child(4) { width: 110px; } }
