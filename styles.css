@@ -868,3 +868,22 @@ dialog.lbd::backdrop { background: rgba(20, 20, 20, .38); }
 .lbd-pn { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .lbd-tg { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 @media (max-width: 720px) { .lbd-top, .lbd-3 { grid-template-columns: 1fr; } .lbd-t.wide th:nth-child(2), .lbd-t.wide td:nth-child(2) { display: none; } .lbd-pn { max-width: 120px; } .lbd-t td, .lbd-t th { padding: 3px 4px; } .lbd-sec { overflow-x: auto; } }
+
+/* «Задачи» по разговорам (real-tasks.js) */
+.tk { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--card, #fff); display: grid; gap: 4px; }
+.tk-done { opacity: .55; }
+.tk-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tk-h .muted { flex: 1 1 200px; }
+.tk-sc { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; border-radius: 6px; padding: 1px 6px; background: var(--accent-bg); color: #0e3d7e; }
+.tk-t { font-size: 14px; }
+.tk q { display: block; margin-top: 4px; color: var(--text-2); }
+.tk-a { display: flex; justify-content: flex-end; }
+.tk-m { margin: 12px 0; }
+@media (max-width: 600px) { .tk-sc { margin-left: 0; } .tk-a .btn { width: 100%; } }
+.tk-boss { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.tk-boss .card { display: grid; gap: 8px; align-content: start; }
+.tk-st { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.tk-st .st-v { font-size: 20px; font-weight: 700; }
+.tk-ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.tk-boss .btn { justify-self: start; }
+@media (max-width: 600px) { .tk-st { grid-template-columns: repeat(2, 1fr); } }
