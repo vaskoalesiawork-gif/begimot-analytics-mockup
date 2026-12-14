@@ -1,9 +1,9 @@
 /* Рабочая версия: «Проверки без ИИ» на экране «Тревоги» (REAL.x.checks — итог engine/core/rules.py после сбора).
-   Каждое правило: в порядке / проблема / нельзя проверить (с причиной). На публичном макете REAL нет — файл ничего не делает. */
+   Каждое правило: в порядке / проблема / нельзя проверить (с причиной). На публичном макете — демо-данные из demo-x.js. */
 'use strict';
 (function () {
-  const C = window.REAL && REAL.x && REAL.x.checks;
-  if (!window.REAL_ON || !C || !C.rules) return;
+  const C = window.REAL_ON ? (window.REAL && REAL.x && REAL.x.checks) : (typeof DEMO_X !== 'undefined' && DEMO_X.checks);  // на макете — выдуманные
+  if (!C || !C.rules) return;
   const ST = { fail: ['no', 'проблема'], pass: ['ok', 'в порядке'], unknown: ['', 'нельзя проверить'] };
   const AREAS = ['учёт', 'отдел продаж', 'реклама', 'качество', 'деньги', 'данные'];
   const at = C.at ? `${C.at.slice(8, 10)}.${C.at.slice(5, 7)} ${C.at.slice(11, 16)}` : '—';

@@ -1,10 +1,10 @@
 /* Рабочая версия: «Задачи» — по разговорам с лидами (REAL.x.tasks, analytics-local/calltasks.py).
    Позвонить сейчас (вовлечённые, давно без контакта), обещали перезвонить, статус спорит с разговором, закрыт без дозвона.
-   В Битрикс ничего не пишем: ссылка ведёт на лид, отметка «Готово» общая (bgm.tasksDone → /api/shared). На публичном макете REAL нет. */
+   В Битрикс ничего не пишем: ссылка ведёт на лид, отметка «Готово» общая (bgm.tasksDone → /api/shared). На публичном макете — демо-данные из demo-x.js. */
 'use strict';
 (function () {
-  const X = window.REAL && REAL.x, TK = X && X.tasks;
-  if (!window.REAL_ON || !TK || !TK.tasks) return;
+  const TK = window.REAL_ON ? (window.REAL && REAL.x && REAL.x.tasks) : (typeof DEMO_X !== 'undefined' && DEMO_X.tasks);  // на макете — выдуманные
+  if (!TK || !TK.tasks) return;
   const KIND = {
     promise: ['Обещали перезвонить', 'need', 'm_clock'], fix_status: ['Проверить статус', 'info', 'm_bug'],
     call_now: ['Позвонить сейчас', 'ok', 'm_fire'], deferred: ['Отложили до…', 'info', 'm_hold'], retry: ['Закрыт без дозвона', 'neutral', 'm_phone'],
@@ -57,6 +57,14 @@
           <div class="tk-st">${st(b.promise, 'обещали — нет звонка')}${st(b.fix, 'закрыт вопреки разговору')}${st(b.retry, 'закрыт без дозвона')}${st(b.call, 'позвонить сейчас')}${st(b.deferred || 0, 'отложили до…')}</div>
           <ul class="tk-ul">${b.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
           <button class="btn ghost" data-tkm="${esc(b.mgr)}">Открыть его задачи →</button></section>`).join('')}</div>
+        ${(TK.script || []).length ? (() => {
+          const names = ['приветствие', 'потребность', 'презентация', 'условия', 'возражения', 'закрытие', 'следующий шаг', 'мессенджер', 'ведение разговора', 'задача в CRM', 'статус в CRM'];
+          const cell = v => v ? `<td class="num" title="разговоров с оценкой: ${fmt(v[1])}">${v[0] < 50 ? `<b>${fmt(v[0])} %</b>` : fmt(v[0]) + ' %'}</td>` : '<td class="num muted">—</td>';
+          return `<h3 class="h3" style="margin-top:18px">Критерии продаж по менеджерам</h3>
+          <p class="small muted">Разбор каждого разговора ИИ по общим правилам продаж по телефону (своего скрипта компании нет): «да» = 100, «частично» = 50, «нет» = 0, где повода не было — не считается. Жирным — меньше 50 %.</p>
+          <div class="tbl-wrap"><table><thead><tr><th class="nosort">Менеджер</th><th class="nosort">Разговоров</th><th class="nosort">Итого</th>${names.map(n => `<th class="nosort">${n}</th>`).join('')}</tr></thead><tbody>
+          ${TK.script.map(s => `<tr><td>${esc(s.mgr)}</td><td class="num">${fmt(s.n)}</td><td class="num"><b>${s.score == null ? '—' : fmt(s.score) + ' %'}</b></td>${names.map(n => cell(s.crit[n])).join('')}</tr>`).join('')}</tbody></table></div>`;
+        })() : ''}
         <h3 class="h3" style="margin-top:18px">Почему верить «вовлечённости»</h3>
         <p class="small muted">Лиды с разговором за 45 дней: чем выше балл, тем чаще лид стал квалом или продажей. «Позвонить сейчас» — от 60.</p>
         <div class="tbl-wrap"><table><thead><tr><th class="nosort">Балл</th><th class="nosort">Лидов с разговором</th><th class="nosort">Стали квалом / продажей</th></tr></thead><tbody>
